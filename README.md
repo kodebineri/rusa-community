@@ -101,7 +101,7 @@ Rusa is free software under the **GPL-3.0** licence.
 | Windows 11 (Arm64) | Supported | Portable `.zip` from [releases] |
 | Android 7.0+ | Supported | [Google Play][play] or sideload an APK |
 | iOS | Source builds only | Build with Flutter + Xcode (needs macOS) |
-| macOS | Source builds only | Build with Flutter + Xcode on a Mac (see below) |
+| macOS 12+ (Intel / Apple Silicon) | Beta (unnotarized) | DMG from [releases], or source build |
 
 All Linux repositories publish both `x86_64`/`amd64` and `aarch64`/`arm64`
 builds. Every release is also attached to the [releases page][releases] as
@@ -214,15 +214,47 @@ flutter pub get
 open ios/Runner.xcworkspace   # then pick your signing team and run
 ```
 
-### macOS
+### macOS (beta)
 
-Rusa is not yet distributed as a signed `.app` or on the Mac App Store, but the
-macOS platform is part of the source tree. With a Mac running Xcode:
+macOS builds are currently **beta** and are published as ad-hoc signed,
+**unnotarized** DMGs on the [latest release][releases]. Rusa is not on the Mac
+App Store, so macOS Gatekeeper will warn you on first launch.
+
+1. Download the right DMG:
+   - `rusa-community_<version>_macos_universal.dmg` — Intel and Apple Silicon
+   - `rusa-community_<version>_macos_arm64.dmg` — Apple Silicon only
+2. Open the DMG and drag `Rusa.app` to **Applications**.
+3. First launch: **Control-click** (or right-click) `Rusa.app` in Applications,
+   choose **Open**, then **Open** again in the warning dialog. Alternatively,
+   open **System Settings → Privacy & Security**, scroll to the blocked Rusa
+   message, and click **Open Anyway**.
+4. If macOS says `Rusa.app` is damaged and cannot be opened, remove the download
+   quarantine flag from the official app, then open it normally:
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Rusa.app
+   ```
+
+Only do this for the release linked above. A Developer ID signature and
+notarization will be added before a stable macOS release.
+
+To build from source with a Mac running Xcode:
 
 ```bash
 flutter pub get
 open macos/Runner.xcworkspace   # then pick your signing team and run
 ```
+
+To build local DMGs instead (requires `create-dmg` from Homebrew):
+
+```bash
+./mac-create-dmg.sh          # version defaults to 0.0.0-dev
+./mac-create-dmg.sh 1.2.3    # or pass an explicit version
+# → dist/rusa-community_<version>_macos_universal.dmg  (x86_64 + arm64)
+# → dist/rusa-community_<version>_macos_arm64.dmg      (arm64 only)
+```
+
+The version is the first command-line argument; a leading `v` is stripped.
 
 ### Any OS — build from source
 
