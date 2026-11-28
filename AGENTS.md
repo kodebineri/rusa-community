@@ -16,10 +16,10 @@ a **real MongoDB server** (via `mongo_dart`) swaps the global engine instance.
 - The React/TSX reference app it was ported from is **deleted from the repo** (commit
   `36cbc8d`; it lives only in git history). Dart comments saying "Converted from
   `src/components/X.tsx`" point at those deleted files — don't go looking for them in the tree.
-- Platform dirs: `windows/`, `android/`, `ios/`, `linux/`, `macos/`. Linux/Windows ship as
-  packages, Android via Play; macOS ships beta, unnotarized DMGs from GitHub releases (no Mac App
-  Store and no macOS CI); iOS is source-build only. The macOS Runner is preconfigured with the
-  Rusa bundle id and icon set.
+- Platform dirs: `windows/`, `android/`, `ios/`, `linux/`, `macos/`. Linux ships signed packages,
+  Windows ships unsigned portable zips, Android via Play; macOS ships unsigned, unnotarized DMGs
+  from GitHub releases (no Mac App Store and no macOS CI); iOS is source-build only. The macOS
+  Runner is preconfigured with the Rusa bundle id and icon set.
 - Saved connection profiles live in platform secure storage (`flutter_secure_storage`;
   Android `minSdk 24`, Linux needs `libsecret-1-dev` to build); EULA/theme flags stay in
   `SharedPreferences`.
