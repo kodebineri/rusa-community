@@ -16,9 +16,10 @@ a **real MongoDB server** (via `mongo_dart`) swaps the global engine instance.
 - The React/TSX reference app it was ported from is **deleted from the repo** (commit
   `36cbc8d`; it lives only in git history). Dart comments saying "Converted from
   `src/components/X.tsx`" point at those deleted files — don't go looking for them in the tree.
-- Platform dirs: `windows/`, `android/`, `ios/`, `linux/`, `macos/`. Linux/Windows ship as
-  packages, Android via Play; iOS and macOS are source-build only (no App Store / Mac App Store
-  and no macOS CI). The macOS Runner is preconfigured with the Rusa bundle id and icon set.
+- Platform dirs: `windows/`, `android/`, `ios/`, `linux/`, `macos/`. Linux ships signed packages,
+  Windows ships unsigned portable zips, Android via Play; macOS ships unsigned, unnotarized DMGs
+  from GitHub releases (no Mac App Store and no macOS CI); iOS is source-build only. The macOS
+  Runner is preconfigured with the Rusa bundle id and icon set.
 - Saved connection profiles live in platform secure storage (`flutter_secure_storage`;
   Android `minSdk 24`, Linux needs `libsecret-1-dev` to build); EULA/theme flags stay in
   `SharedPreferences`.
@@ -48,7 +49,7 @@ a **real MongoDB server** (via `mongo_dart`) swaps the global engine instance.
   to `AppIcon` (it must stay `YES`).
 - **Identifiers:** OS app id is **`com.kodebineri.rusa`** (Android `applicationId`/`namespace`
   + `MainActivity` package, iOS `PRODUCT_BUNDLE_IDENTIFIER`; macOS
-  `macos/Runner/Configs/AppInfo.xcconfig`, where `PRODUCT_NAME = rusa`). Windows `Runner.rc`
+  `macos/Runner/Configs/AppInfo.xcconfig`, where `PRODUCT_NAME = Rusa`). Windows `Runner.rc`
   uses `CompanyName = kodebineri` / `ProductName = Rusa`. The **Dart package name is `rusa`**
   (`name:` in `pubspec.yaml`, so imports use `package:rusa/…`); the Linux package/repo is
   **`rusa-community`**.
@@ -160,6 +161,7 @@ _Verified 2026-11-28 (Flutter 3.50.1 / Dart 3.14.0): tests 185/185;
 | Build Linux release | `flutter build linux --release` |
 | Build Windows release | `flutter build windows --release` |
 | Build macOS release | `flutter build macos --release` |
+| Build macOS DMGs (local only) | `./mac-create-dmg.sh [version]` (defaults to `0.0.0-dev`) → `dist/rusa-community_<version>_macos_universal.dmg` + `dist/rusa-community_<version>_macos_arm64.dmg` (needs `create-dmg`; no CI) |
 | Build Android APK | `flutter build apk --release` |
 | Regenerate launcher icons | `dart run flutter_launcher_icons` (after replacing `assets/icon/icon.png`) |
 
