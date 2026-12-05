@@ -8,6 +8,8 @@ on:
 
 permissions:
   contents: write
+  # Needed by actions/download-artifact in the publish job.
+  actions: read
 
 jobs:
   build-windows:
@@ -191,6 +193,56 @@ jobs:
 
           Get-ChildItem "dist" | Select-Object Name, Length | Format-Table -AutoSize
 
+      # Each matrix leg only stashes its own two assets. Publishing the release
+      # is a separate job so the two legs cannot race to create/publish the same
+      # release, and so a failing leg still leaves the other leg's assets intact.
+      # `success() || failure()` (rather than plain `always()`) still runs after a
+      # failed build step, so a leg that failed late hands over whatever it did
+      # package, but never after a cancelled run.
+      - name: Upload Windows Artifacts (${{ matrix.arch }})
+        if: ${{ success() || failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.arch }}
+          path: |
+            dist/rusa-community_*_windows_${{ matrix.arch }}.zip
+            dist/rusa-community_*_windows_${{ matrix.arch }}_setup.exe
+          if-no-files-found: warn
+          retention-days: 7
+
+  publish-windows-release:
+    name: Publish Windows Release
+    needs: build-windows
+    # Run even if one architecture failed (a queued/failing Arm64 leg must not
+    # lose the x64 installer), but never after a cancelled workflow.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Download Windows Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: List Release Assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -l dist
+          # The Setup EXEs are the primary download. Fail loudly if no
+          # architecture produced one rather than silently shipping zips only.
+          # (An absent Arm64 artifact must not block the x64 release, so the
+          # globs themselves are allowed to match partially.)
+          shopt -s nullglob
+          setups=(dist/*_setup.exe)
+          if [ ${#setups[@]} -eq 0 ]; then
+            echo "::error::No Windows setup EXE was produced - check the NSIS steps."
+            exit 1
+          fi
+          echo "Publishing ${#setups[@]} setup EXE(s) alongside the portable zips."
+
       - name: Upload Windows Artifacts to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -198,6 +250,14 @@ jobs:
           name: ${{ github.ref_type == 'tag' && github.ref_name || 'Development Build (v0.0.0-dev)' }}
           draft: false
           prerelease: ${{ github.ref_type != 'tag' }}
-          files: dist/*
+          # Both the portable zip and the NSIS installer, for every architecture
+          # that built successfully. Overlapping globs still upload each file
+          # once. `fail_on_unmatched_files` stays false so a missing Arm64 leg
+          # doesn't block the x64 assets; the step above already guarantees at
+          # least one setup EXE is present.
+          files: |
+            dist/rusa-community_*_windows_*.zip
+            dist/rusa-community_*_windows_*_setup.exe
+          fail_on_unmatched_files: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
