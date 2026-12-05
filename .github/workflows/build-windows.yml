@@ -120,20 +120,76 @@ jobs:
           Compress-Archive -Path "$releaseDir\*" -DestinationPath $zipName -Force
 
           # Write environment variable for release asset pattern
-          echo "APP_VERSION=$version" >> $env:GITHUB_ENV
+          "APP_VERSION=$version" >> $env:GITHUB_ENV
 
-      # Optional: Create NSIS Installer EXE if nsis is available/configured
-      - name: Build NSIS Installer (Optional)
-        if: matrix.arch == 'x64'
-        shell: powershell
+      - name: Install NSIS
+        shell: pwsh
         run: |
-          if (Get-Command makensis -ErrorAction SilentlyContinue) {
-            # Execute makensis if you have an installer.nsi script in your repo
-            if (Test-Path "windows\installer.nsi") {
-              makensis /DVERSION=$env:APP_VERSION windows\installer.nsi
-              Move-Item -Path "windows\rusa-community-setup.exe" -Destination "dist\rusa-community_${env:APP_VERSION}_windows_x64_setup.exe"
+          # Prefer an existing makensis (windows-latest ships NSIS), then the
+          # usual install locations, then Chocolatey, then the portable zip.
+          # Whatever we end up with is put on PATH for the next step.
+          function Find-Makensis {
+            $cmd = Get-Command makensis -ErrorAction SilentlyContinue
+            if ($cmd) { return $cmd.Source }
+            foreach ($p in @("${env:ProgramFiles(x86)}\NSIS\makensis.exe", "$env:ProgramFiles\NSIS\makensis.exe")) {
+              if ($p -and (Test-Path $p)) { return $p }
             }
+            return $null
           }
+
+          $makensis = Find-Makensis
+
+          if (-not $makensis) {
+            choco install nsis --no-progress -y
+            $makensis = Find-Makensis
+          }
+
+          if (-not $makensis) {
+            # No Chocolatey (e.g. a minimal Arm64 image): use the portable zip.
+            $zip = Join-Path $env:RUNNER_TEMP "nsis.zip"
+            $dir = Join-Path $env:RUNNER_TEMP "nsis"
+            curl.exe -fsSL --retry 3 -o $zip "https://sourceforge.net/projects/nsis/files/NSIS%203/3.11/nsis-3.11.zip/download"
+            Expand-Archive -Path $zip -DestinationPath $dir -Force
+            $makensis = (Get-ChildItem $dir -Recurse -Filter makensis.exe | Select-Object -First 1).FullName
+          }
+
+          if (-not $makensis -or -not (Test-Path $makensis)) {
+            throw "NSIS (makensis) could not be located or installed."
+          }
+          Write-Host "Using $makensis"
+          Split-Path $makensis | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Build EXE Installer (NSIS)
+        shell: pwsh
+        run: |
+          $arch = "${{ matrix.arch }}"
+          $version = $env:APP_VERSION
+          if ([string]::IsNullOrWhiteSpace($version)) { $version = "0.0.0-dev" }
+
+          # VIProductVersion needs four numeric fields in 0-65535. Tags look like
+          # v1.1.2, so pad the missing part and drop any suffix (1.1.2-1 -> 1.1.2).
+          $parts = [regex]::Matches($version, '\d+') | ForEach-Object { [int]$_.Value }
+          $quad = @(
+            $(if ($parts.Count -gt 0) { $parts[0] } else { 0 }),
+            $(if ($parts.Count -gt 1) { $parts[1] } else { 0 }),
+            $(if ($parts.Count -gt 2) { $parts[2] } else { 0 }),
+            $(if ($parts.Count -gt 3) { $parts[3] } else { 0 })
+          ) -join '.'
+
+          $srcDir = (Resolve-Path "build\windows\$arch\runner\Release").Path
+          $outFile = Join-Path (Resolve-Path "dist").Path "rusa-community_${version}_windows_${arch}_setup.exe"
+
+          makensis `
+            /DAPP_VERSION=$version `
+            /DAPP_VERSION_QUAD=$quad `
+            /DAPP_ARCH=$arch `
+            "/DSRCDIR=$srcDir" `
+            "/DOUTFILE=$outFile" `
+            windows\installer.nsi
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed with exit code $LASTEXITCODE" }
+          if (!(Test-Path $outFile)) { throw "NSIS did not produce $outFile" }
+
+          Get-ChildItem "dist" | Select-Object Name, Length | Format-Table -AutoSize
 
       - name: Upload Windows Artifacts to GitHub Release
         uses: softprops/action-gh-release@v2

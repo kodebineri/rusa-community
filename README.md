@@ -97,8 +97,8 @@ Rusa is free software under the **GPL-3.0** licence.
 | Linux — Debian, Ubuntu, Mint… | Supported | APT repository or `.deb` (see below) |
 | Linux — Arch Linux | Supported | pacman repository or `.pkg.tar.zst` (see below) |
 | Linux — Fedora, RHEL, CentOS… | Supported | DNF repository or `.rpm` (see below) |
-| Windows 10/11 (x64) | Unsigned | Portable `.zip` from [releases] |
-| Windows 11 (Arm64) | Unsigned | Portable `.zip` from [releases] |
+| Windows 10/11 (x64) | Unsigned | `.exe` installer or portable `.zip` from [releases] |
+| Windows 11 (Arm64) | Unsigned | `.exe` installer or portable `.zip` from [releases] |
 | Android 7.0+ | Supported | [Google Play][play] or sideload an APK |
 | iOS | Source builds only | Build with Flutter + Xcode (needs macOS) |
 | macOS 12+ (Intel / Apple Silicon) | Unsigned | DMG from [releases], or source build |
@@ -187,17 +187,24 @@ checks, so `dnf` verifies everything automatically.
 ### Windows
 
 Rusa's Windows builds are currently **unsigned**, so Windows SmartScreen may
-warn on first run.
+warn on first run. Each release ships two downloads for both x64 (Intel/AMD)
+and Arm64 (Snapdragon / Copilot+ PCs):
 
-1. Download `rusa-community_<version>_windows_x64.zip` (Intel/AMD) or
-   `rusa-community_<version>_windows_arm64.zip` (Snapdragon / Copilot+ PCs)
-   from the [latest release][releases].
-2. Extract it anywhere (for example `C:\Tools\Rusa`) — Rusa is fully
-   portable: no installer, no admin rights, no registry entries.
+- `rusa-community_<version>_windows_<arch>_setup.exe` — per-user installer
+  (no admin rights). Installs to `%LOCALAPPDATA%\Programs\Rusa`, adds Start
+  menu (and optional desktop) shortcuts, and registers an uninstaller under
+  **Settings › Apps**.
+- `rusa-community_<version>_windows_<arch>.zip` — portable bundle.
+
+1. Download the `_setup.exe` installer, or the `.zip` for a portable install,
+   for your architecture from the [latest release][releases].
+2. **Installer:** run it and follow the wizard — no administrator rights are
+   needed. **Portable:** extract the `.zip` anywhere (for example
+   `C:\Tools\Rusa`) and run `rusa.exe`; no installer, no registry entries.
 3. If SmartScreen shows **“Windows protected your PC”**, click **More info**
-   and then **Run anyway**. If the file is marked as blocked, right-click
-   `rusa.exe` → **Properties** → check **Unblock** → **Apply**.
-4. Run `rusa.exe`.
+   and then **Run anyway**. If the file is marked as blocked, right-click it
+   → **Properties** → check **Unblock** → **Apply**.
+4. Launch **Rusa** (installer) or run `rusa.exe` (portable).
 
 ### Android
 

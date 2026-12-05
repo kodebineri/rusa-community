@@ -17,7 +17,8 @@ a **real MongoDB server** (via `mongo_dart`) swaps the global engine instance.
   `36cbc8d`; it lives only in git history). Dart comments saying "Converted from
   `src/components/X.tsx`" point at those deleted files — don't go looking for them in the tree.
 - Platform dirs: `windows/`, `android/`, `ios/`, `linux/`, `macos/`. Linux ships signed packages,
-  Windows ships unsigned portable zips, Android via Play; macOS ships unsigned, unnotarized DMGs
+  Windows ships unsigned portable zips **and** per-user NSIS installers
+  (`windows/installer.nsi`), Android via Play; macOS ships unsigned, unnotarized DMGs
   from GitHub releases (no Mac App Store and no macOS CI); iOS is source-build only. The macOS
   Runner is preconfigured with the Rusa bundle id and icon set.
 - Saved connection profiles live in platform secure storage (`flutter_secure_storage`;
@@ -144,7 +145,12 @@ _Verified 2026-11-28 (Flutter 3.50.1 / Dart 3.14.0): tests 185/185;
   `.github/workflows/build-windows.yml`, with an x64 + Arm64 matrix: the Arm64 leg runs on
   the native `windows-11-arm` runner (public repos only) and clones the SDK from git
   because Flutter ships no Windows Arm64 SDK archive yet; each leg asserts the built
-  `rusa.exe` PE machine field (`0x8664` / `0xAA64`) before packaging.
+  `rusa.exe` PE machine field (`0x8664` / `0xAA64`) before packaging. Each leg publishes
+  **two** assets per architecture: the portable
+  `rusa-community_<version>_windows_<arch>.zip` and a per-user NSIS installer
+  `rusa-community_<version>_windows_<arch>_setup.exe` built from `windows/installer.nsi`
+  (installs to `%LOCALAPPDATA%\Programs\Rusa`, writes only HKCU, registers an uninstaller;
+  no admin rights). Keep both artifact names in sync with `README.md`.
 
 ## Commands
 
