@@ -201,6 +201,7 @@ in the repo — Flutter tooling only.
 | `docs/ui.md` | touch any widget: modals, document views, header/sidebar/query bar/tab bar/terminal, icons, or theme (`lib/widgets/*`, `lib/theme/*`, `lib/icons/*`) |
 | `docs/testing.md` | write or fix tests in `test/widget_test.dart` |
 | `docs/play-store-listing.md` | prepare Google Play metadata, screenshots, data-safety answers, or a release checklist |
+| `docs/microsoft-store-listing.md` | prepare Microsoft Store listing copy, packaging choice (MSIX vs EXE), screenshots, or the Store release checklist |
 | `docs/performance-benchmarks.md` | refresh/cite Windows startup, memory and binary-size numbers (one-off local measurements, 2026-11-12) |
 
 ## Hard invariants (do not break)
