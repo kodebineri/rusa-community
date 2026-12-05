@@ -269,6 +269,12 @@ To build local DMGs instead (requires `create-dmg` from Homebrew):
 
 The version is the first command-line argument; a leading `v` is stripped.
 
+CI builds the same two DMGs: pushing a `v*` tag runs
+`.github/workflows/build-macos.yml`, which builds each variant on `macos-latest`,
+checks the binary architectures with `lipo`, and attaches both DMGs to the GitHub
+release. Workflow runs, an existing release, and these local builds all use the
+same `rusa-community_<version>_macos_<arch>.dmg` names.
+
 ### Any OS — build from source
 
 Requirements: the [Flutter SDK](https://docs.flutter.dev/get-started/install)

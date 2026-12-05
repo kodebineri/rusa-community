@@ -256,6 +256,23 @@ class QueryFilterOptions {
   }
 }
 
+/// A query bar's filter / projection / sort, already parsed into the maps the
+/// engine matches against.
+///
+/// [LocalMongoEngine.parseQueryParts] builds these; an export reuses the same
+/// parse so "whole collection" simply passes empty strings.
+class QueryParts {
+  final Map filter;
+  final Map project;
+  final Map sort;
+
+  const QueryParts({
+    this.filter = const {},
+    this.project = const {},
+    this.sort = const {},
+  });
+}
+
 /// Result of a `find` query: the paginated page of documents plus the total
 /// number of matching documents and a mock execution time.
 /// Mirrors the `{ documents, totalCount, executionTimeMs }` shape returned by

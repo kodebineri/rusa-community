@@ -32,6 +32,10 @@ inside `setState`). Every view/modal imports this file. Reads must stay **synchr
 | `getDatabase` | `MongoDatabase? (String name)` | null if missing |
 | `getCollection` | `MongoCollection? (String dbName, String collName)` | null if missing |
 | `findDocuments` | `QueryResult (db, coll, QueryFilterOptions)` | filter→sort→skip/limit→project; never throws |
+| `parseQueryParts` | `QueryParts? (filter, project, sort)` | the same tolerant parse/`normalizeExtendedJson` `findDocuments` uses, exposed for export; `null` when the query JSON is invalid |
+| `streamDocuments` | `Stream<MongoDocument> (db, coll, {filter, project, sort})` | lazy find, one document at a time, for export. `RealMongoService` overrides it to read the server cursor directly (the mirror is capped) |
+| `countMatching` | `int? (db, coll, {filter})` | sync count of `streamDocuments`' matches (export progress; `null` for invalid JSON) |
+| `collectFieldNames` | `Future<List<String>> (db, coll, {filter})` | first-seen union of keys, for a CSV header, without accumulating documents |
 | `distinct` | `List<dynamic> (db, coll, field, filter)` | unique values of `field` across matching docs (used by the shell's `distinct`); reads the mirror, so it works for the local engine and a connected server |
 | `analyzeSchema` | `List<SchemaFieldStat> (db, coll)` | `[]` if missing/empty |
 | `resetToDefaults` | `void ()` | just calls `seedSampleData()` (real service overrides to re-load from server) |
@@ -261,6 +265,14 @@ the per-tab UI state restored on tab switch.
   `_toServerUpdate`. `updateMany` does the same: a plain map replays one `replaceOne` per
   matched document (ids captured before the mirror is mutated), an operator map one
   `updateMany`.
+- **Export streams from the server, not the mirror:** `streamDocuments` is overridden to
+  `_openDb(db)` → `collection.find(selector)`, mapping and yielding each document as the
+  cursor delivers it. That matters because the mirror is capped at `maxDocsWhenOpened`
+  (50 000), so exporting the mirror would silently truncate a larger collection. The selector
+  is built from the query bar's JSON through the same `_denormalizeFilter` used for writes
+  (so `{"$oid": …}` filter values reach the server as real ObjectIds), and the tab's sort is
+  carried as `orderby`. `countMatching` stays the inherited sync mirror count — it only feeds
+  the dialog's progress estimate.
 - Value conversion: `ObjectId → .oid` hex string, `DateTime → ISO-8601 string`,
   `Uint8List → base64`, Int64/Decimal → int-or-string; back via `ObjectId.tryParse(hex) ??
   hex`; plain update maps wrapped in `$set`. `_ensureDbPath` defaults empty path to `/test`.

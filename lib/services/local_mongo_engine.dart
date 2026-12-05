@@ -2769,6 +2769,111 @@ class LocalMongoEngine {
     );
   }
 
+  /// Parses the query bar's JSON into filter / projection / sort maps, using
+  /// the same tolerant parser as [findDocuments].
+  ///
+  /// Returns `null` when any non-empty field is invalid JSON, so callers can
+  /// treat the query as "no results" exactly like [findDocuments] does.
+  QueryParts? parseQueryParts({
+    String filter = '',
+    String project = '',
+    String sort = '',
+  }) {
+    try {
+      Map parse(String text) {
+        if (text.trim().isEmpty) return {};
+        final parsed = tolerantParse(text);
+        return parsed is Map ? _normalizeExtendedJson(parsed) as Map : {};
+      }
+
+      return QueryParts(
+        filter: parse(filter),
+        project: parse(project),
+        sort: parse(sort),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Streams the documents matching [filter] / [sort] lazily, one at a time.
+  ///
+  /// Used by collection export. Unlike [findDocuments] it does not build a
+  /// page, so an export never materialises the whole result set; the caller
+  /// consumes each document and drops it before the next one arrives. A
+  /// [RealMongoService] overrides this to read straight from a server cursor
+  /// instead of the (capped) in-memory mirror.
+  Stream<MongoDocument> streamDocuments(
+    String dbName,
+    String collName, {
+    String filter = '',
+    String project = '',
+    String sort = '',
+  }) async* {
+    final coll = getCollection(dbName, collName);
+    if (coll == null) return;
+
+    final parts = parseQueryParts(
+      filter: filter,
+      project: project,
+      sort: sort,
+    );
+    if (parts == null) return;
+
+    // The local engine already holds every document in memory, so there is
+    // nothing to gain by avoiding an intermediate list; the export still
+    // writes them out one by one. A filter allocates a new list, an unfiltered
+    // export iterates the collection's own list without copying it.
+    final all = coll.documents;
+    final selected = parts.filter.isEmpty
+        ? all
+        : all.where((d) => _matchesFilter(d.data, parts.filter)).toList();
+    final docs = parts.sort.isEmpty ? selected : _sortDocs(selected, parts.sort);
+
+    for (final doc in docs) {
+      yield parts.project.isEmpty
+          ? doc
+          : MongoDocument.fromMap(_applyProjection(doc, parts.project));
+    }
+  }
+
+  /// Counts the documents [streamDocuments] would yield, or `null` when the
+  /// filter is invalid. Used for export progress, not for pagination.
+  int? countMatching(
+    String dbName,
+    String collName, {
+    String filter = '',
+  }) {
+    final coll = getCollection(dbName, collName);
+    if (coll == null) return 0;
+    final parts = parseQueryParts(filter: filter);
+    if (parts == null) return null;
+    if (parts.filter.isEmpty) return coll.documents.length;
+    return coll.documents
+        .where((d) => _matchesFilter(d.data, parts.filter))
+        .length;
+  }
+
+  /// Collects the union of every document's field names, in first-seen order.
+  ///
+  /// A CSV export needs all headers before it can write the first row. This
+  /// streams the documents and keeps only the (small) set of keys, so large
+  /// documents are never accumulated.
+  Future<List<String>> collectFieldNames(
+    String dbName,
+    String collName, {
+    String filter = '',
+  }) async {
+    final keys = <String>[];
+    final seen = <String>{};
+    await for (final doc in streamDocuments(dbName, collName, filter: filter)) {
+      for (final key in doc.data.keys) {
+        if (seen.add(key)) keys.add(key);
+      }
+    }
+    return keys;
+  }
+
   /// Distinct values of [field] across the documents matching [filter].
   ///
   /// Used by the shell's `db.<coll>.distinct(...)`. It reads the in-memory

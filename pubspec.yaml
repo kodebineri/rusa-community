@@ -1,7 +1,7 @@
 name: rusa
 description: "Rusa — an independent MongoDB database client built with Flutter. Not affiliated with MongoDB, Inc."
 publish_to: "none"
-version: 1.1.2+7
+version: 1.1.3+8
 
 environment:
   # Current plugin releases (url_launcher / shared_preferences 3.41+,
@@ -25,11 +25,20 @@ dependencies:
   # Pure-Dart SSH2 client backing the optional bastion tunnel
   # (lib/services/ssh_tunnel.dart).
   dartssh2: ^4.1.0
+  # Large exports are streamed to a temp file and handed to the OS share
+  # sheet ("Save to Files", Drive, email…): `file_picker.saveFile` takes the
+  # whole file as one `Uint8List`, which OOMs on phones for big collections.
+  share_plus: ^13.3.1
+  # Temp directory for the streamed export handed to the share sheet.
+  path_provider: ^2.1.6
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
+  # Fake the save dialog in the export-download test (the modal calls
+  # `getSaveLocation`, which delegates to `FileSelectorPlatform.instance`).
+  file_selector_platform_interface: ^2.7.0
   # Generates the Android / iOS / Windows launcher icons from
   # `assets/icon/icon.png` (run: `dart run flutter_launcher_icons`).
   flutter_launcher_icons: ^0.14.1

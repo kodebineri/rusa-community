@@ -1,0 +1,251 @@
+name: Build macOS DMGs
+
+# Mirrors `mac-create-dmg.sh` (the local, manual path): two DMGs per release,
+# one universal (x86_64 + arm64) and one Apple-Silicon-only. Both are ad-hoc
+# signed and **not** notarized, which is what README.md tells users to expect.
+#
+# The build is unsigned, so no Developer ID certificate or provisioning profile
+# secret is involved. Adding real signing later means setting
+# CODE_SIGN_IDENTITY + notarization here, not changing the package layout.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  # Needed by actions/download-artifact in the publish job.
+  actions: read
+
+jobs:
+  build-macos:
+    name: macOS ${{ matrix.arch_label }}
+    strategy:
+      # A failing/queued arm64 leg must not cancel the universal upload.
+      fail-fast: false
+      matrix:
+        include:
+          # `enable-macos-arm64-only=false` is the Flutter default, but it is
+          # set explicitly so a future default flip (Flutter has announced one)
+          # cannot silently turn the universal DMG into an arm64-only one.
+          - arch_label: universal
+            arm64_only: 'false'
+            volname: 'Rusa Universal'
+          - arch_label: arm64
+            arm64_only: 'true'
+            volname: 'Rusa Apple Silicon'
+    # arm64 runner: universal builds cross-compile the x86_64 slice, which
+    # Xcode supports, and the arm64-only leg then builds natively.
+    runs-on: macos-latest
+    timeout-minutes: 90
+
+    env:
+      # The app bundle Flutter emits (PRODUCT_NAME in
+      # macos/Runner/Configs/AppInfo.xcconfig).
+      APP_NAME: Rusa.app
+      EXECUTABLE: Contents/MacOS/Rusa
+      ENTITLEMENTS: macos/Runner/Release.entitlements
+      BUILD_APP: build/macos/Build/Products/Release/Rusa.app
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Enable macOS Desktop Build
+        run: |
+          set -euo pipefail
+          flutter config --enable-macos-desktop
+          if [ "${{ matrix.arm64_only }}" = 'true' ]; then
+            flutter config --enable-macos-arm64-only
+          else
+            flutter config --no-enable-macos-arm64-only
+          fi
+          flutter config --list | grep -i macos || true
+
+      - name: Install Pub Dependencies
+        run: flutter pub get
+
+      - name: Build Flutter macOS Release (${{ matrix.arch_label }})
+        run: flutter build macos --release
+
+      # Guards against shipping an emulated/wrong-architecture bundle under the
+      # universal or arm64 name, the same way build-windows.yml checks the PE
+      # machine field.
+      - name: Assert Architectures (${{ matrix.arch_label }})
+        run: |
+          set -euo pipefail
+          if [ ! -d "$BUILD_APP" ]; then
+            echo "::error::$BUILD_APP not found - the build did not produce a bundle."
+            exit 1
+          fi
+
+          archs="$(lipo -archs "$BUILD_APP/$EXECUTABLE")"
+          echo "Architectures: $archs"
+
+          case "${{ matrix.arch_label }}" in
+            universal)
+              if ! grep -qw x86_64 <<<"$archs" || ! grep -qw arm64 <<<"$archs"; then
+                echo "::error::Universal build is missing an x86_64 and/or arm64 slice."
+                exit 1
+              fi
+              ;;
+            arm64)
+              if [ "$archs" != 'arm64' ]; then
+                echo "::error::Apple Silicon build must contain only arm64, got: $archs"
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error::Unknown arch label."
+              exit 1
+              ;;
+          esac
+
+      # Ad-hoc re-sign with the release entitlements (sandbox + network client
+      # + user-selected files), matching mac-create-dmg.sh. This is what makes
+      # the unsigned DMG launchable via Control-click → Open.
+      - name: Sign App (ad-hoc)
+        run: |
+          set -euo pipefail
+          codesign --force --deep --sign - \
+            --entitlements "$ENTITLEMENTS" \
+            "$BUILD_APP"
+          codesign --verify --deep --strict --verbose=2 "$BUILD_APP"
+
+      - name: Install create-dmg
+        run: brew install create-dmg
+
+      - name: Create DMG (${{ matrix.arch_label }})
+        id: dmg
+        run: |
+          set -euo pipefail
+
+          RAW_TAG="${GITHUB_REF_NAME}"
+          VERSION="${RAW_TAG#v}"
+          if [ "$GITHUB_REF_TYPE" != 'tag' ] || [ -z "$VERSION" ]; then
+            VERSION='0.0.0-dev'
+          fi
+
+          mkdir -p dist
+          OUTPUT="dist/rusa-community_${VERSION}_macos_${{ matrix.arch_label }}.dmg"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "path=$OUTPUT" >> "$GITHUB_OUTPUT"
+
+          # create-dmg drives Finder over AppleScript to lay out the window.
+          # On a headless runner that routinely fails *after* the disk image was
+          # already assembled (exit code 2), so retry, then fall back to a plain
+          # hdiutil image rather than failing a good release over cosmetics.
+          attempt=1
+          while [ "$attempt" -le 3 ]; do
+            set +e
+            create-dmg \
+              --volname "${{ matrix.volname }}" \
+              --window-pos 200 120 \
+              --window-size 600 400 \
+              --icon-size 100 \
+              --icon "$APP_NAME" 175 190 \
+              --hide-extension "$APP_NAME" \
+              --app-drop-link 425 190 \
+              --format UDZO \
+              --overwrite \
+              "$OUTPUT" \
+              "$BUILD_APP"
+            status=$?
+            set -e
+
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            # 2 = the image exists but Finder could not style it.
+            if [ "$status" -eq 2 ] && [ -f "$OUTPUT" ]; then
+              echo "create-dmg could not style the window (exit 2); keeping the image."
+              break
+            fi
+
+            echo "create-dmg attempt $attempt failed with exit $status"
+            attempt=$((attempt + 1))
+            rm -f "$OUTPUT"
+            sleep 5
+          done
+
+          if [ ! -f "$OUTPUT" ]; then
+            echo "create-dmg did not produce an image; falling back to hdiutil."
+            hdiutil create \
+              -volname "${{ matrix.volname }}" \
+              -srcfolder "$BUILD_APP" \
+              -ov -format UDZO \
+              "$OUTPUT"
+          fi
+
+          if [ ! -f "$OUTPUT" ]; then
+            echo "::error::No DMG was produced."
+            exit 1
+          fi
+
+          # The image must be mountable and contain the app, not just exist.
+          hdiutil verify "$OUTPUT"
+          ls -lh "$OUTPUT"
+
+      # Each matrix leg only stashes its own DMG. Publishing the release is a
+      # separate job so the legs cannot race to create the same release.
+      - name: Upload macOS Artifact (${{ matrix.arch_label }})
+        if: ${{ success() || failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch_label }}
+          path: dist/rusa-community_*_macos_${{ matrix.arch_label }}.dmg
+          if-no-files-found: warn
+          retention-days: 7
+
+  publish-macos-release:
+    name: Publish macOS Release
+    needs: build-macos
+    # Run even if one architecture failed (a queued/failing arm64 leg must not
+    # lose the universal DMG), but never after a cancelled workflow.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Download macOS Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: List Release Assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -l dist
+          # Fail loudly if neither variant produced a DMG rather than silently
+          # publishing nothing. A missing single variant is tolerated.
+          shopt -s nullglob
+          dmgs=(dist/*_macos_*.dmg)
+          if [ ${#dmgs[@]} -eq 0 ]; then
+            echo "::error::No macOS DMG was produced - check the build steps."
+            exit 1
+          fi
+          echo "Publishing ${#dmgs[@]} macOS DMG(s)."
+
+      - name: Upload macOS Assets to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0-dev' }}
+          name: ${{ github.ref_type == 'tag' && github.ref_name || 'Development Build (v0.0.0-dev)' }}
+          draft: false
+          prerelease: ${{ github.ref_type != 'tag' }}
+          files: |
+            dist/rusa-community_*_macos_universal.dmg
+            dist/rusa-community_*_macos_arm64.dmg
+          fail_on_unmatched_files: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

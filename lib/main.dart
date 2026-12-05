@@ -1542,6 +1542,9 @@ class _CompassAppState extends State<CompassApp> {
                 dbName: _selectedDbName,
                 collName: _selectedCollName,
                 documents: docs,
+                queryOptions: _queryOptions,
+                totalDocumentCount:
+                    activeColl?.documentCount ?? activeColl?.documents.length,
                 onImportComplete: () => setState(() {}),
               ),
               SaveViewModal(

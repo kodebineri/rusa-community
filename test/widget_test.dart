@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:rusa/app_info.dart';
@@ -2488,6 +2489,161 @@ void main() {
     expect(tester.getTopLeft(find.text('Download')).dy, closeTo(cancelY, 0.5));
   });
 
+  testWidgets('export dialog offers current query vs entire collection',
+      (WidgetTester tester) async {
+    const size = Size(720.0, 900.0);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      modalHarness(
+        size: size,
+        touch: false,
+        child: ImportExportModal(
+          isOpen: true,
+          onClose: () {},
+          mode: ImportExportMode.export,
+          dbName: 'library',
+          collName: 'books',
+          documents: const [],
+          queryOptions: QueryFilterOptions(filter: '{"year": 2000}'),
+          totalDocumentCount: 1234,
+          onImportComplete: () {},
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Documents to Export'), findsOneWidget);
+    expect(find.text('Current query'), findsOneWidget);
+    expect(find.text('Entire collection'), findsOneWidget);
+
+    // The count for the whole collection comes from the engine's total, not
+    // from the page rendered in the tab.
+    expect(find.text('1234 documents'), findsOneWidget);
+
+    // Current query is the default scope.
+    expect(
+      find.textContaining('Will export current query'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Entire collection'));
+    await tester.pump();
+
+    expect(
+      find.textContaining('Will export entire collection (1234)'),
+      findsOneWidget,
+      reason: 'selecting whole-data mode must be reflected in the summary',
+    );
+  });
+
+  testWidgets('phone export dialog stays within the viewport with scopes',
+      (WidgetTester tester) async {    const size = Size(320.0, 560.0);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      modalHarness(
+        size: size,
+        touch: true,
+        child: ImportExportModal(
+          isOpen: true,
+          onClose: () {},
+          mode: ImportExportMode.export,
+          dbName: 'library',
+          collName: 'books',
+          documents: const [],
+          onImportComplete: () {},
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Current query'), findsOneWidget);
+    expect(find.text('Entire collection'), findsOneWidget);
+    // Footer still on one row at 320 px.
+    final cancelY = tester.getTopLeft(find.text('Cancel')).dy;
+    expect(tester.getTopLeft(find.text('Copy')).dy, closeTo(cancelY, 0.5));
+  });
+
+  testWidgets('a successful download relabels the action "Download Again"',
+      (WidgetTester tester) async {
+    const size = Size(900.0, 1000.0);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    // Skip on mobile platforms: the action there is the share sheet, not
+    // `getSaveLocation`. Tests run on the desktop profile.
+    expect(Platform.isAndroid || Platform.isIOS, isFalse);
+
+    // Real filesystem work in a `testWidgets` body runs inside a fake-async
+    // zone and never completes, so directory setup/teardown is synchronous and
+    // only the export itself runs in `runAsync`.
+    final dir = Directory.systemTemp.createTempSync('rusa-download-test');
+    addTearDown(() {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    });
+    final target = File('${dir.path}/books.json');
+
+    final previous = FileSelectorPlatform.instance;
+    FileSelectorPlatform.instance = _FakeSaveDialog(target.path);
+    addTearDown(() => FileSelectorPlatform.instance = previous);
+
+    await tester.pumpWidget(
+      modalHarness(
+        size: size,
+        touch: true,
+        child: ImportExportModal(
+          isOpen: true,
+          onClose: () {},
+          mode: ImportExportMode.export,
+          dbName: 'library',
+          collName: 'books',
+          documents: const [],
+          onImportComplete: () {},
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Download'), findsOneWidget);
+    expect(find.text('Download Again'), findsNothing);
+
+    // The export streams to a real file, so it has to run outside the fake
+    // async zone `testWidgets` installs.
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Download'));
+      for (var i = 0; i < 200 && !target.existsSync(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      // Let the completion `setState` land.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pump();
+
+    expect(target.existsSync(), isTrue,
+        reason: 'the fake save dialog path must receive the streamed export');
+    expect(find.text('Download Again'), findsOneWidget);
+    expect(find.text('Download'), findsNothing);
+    expect(find.textContaining('Saved'), findsOneWidget);
+
+    // Changing the format re-arms the plain label: the file that was just
+    // written no longer matches the selected settings.
+    await tester.tap(find.text('CSV'));
+    await tester.pump();
+    expect(find.text('Download'), findsOneWidget);
+    expect(find.text('Download Again'), findsNothing);
+  });
+
   testWidgets('mobile: connection modal footer fits a phone',
       (WidgetTester tester) async {
     const size = Size(320.0, 560.0);
@@ -3043,4 +3199,23 @@ void main() {
       await tester.pump();
     }
   });
+}
+
+/// A [FileSelectorPlatform] whose save dialog always returns [path].
+///
+/// The export dialog calls the top-level `getSaveLocation`, which forwards to
+/// the platform instance, so overriding it lets the download-wording test run
+/// the real export pipeline (streaming into the file) without a native dialog.
+class _FakeSaveDialog extends FileSelectorPlatform {
+  final String path;
+  _FakeSaveDialog(this.path);
+
+  @override
+  Future<String?> getSavePath({
+    List<XTypeGroup>? acceptedTypeGroups,
+    String? initialDirectory,
+    String? suggestedName,
+    String? confirmButtonText,
+  }) async =>
+      path;
 }

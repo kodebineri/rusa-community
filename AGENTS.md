@@ -19,14 +19,15 @@ a **real MongoDB server** (via `mongo_dart`) swaps the global engine instance.
 - Platform dirs: `windows/`, `android/`, `ios/`, `linux/`, `macos/`. Linux ships signed packages,
   Windows ships unsigned portable zips **and** per-user NSIS installers
   (`windows/installer.nsi`), Android via Play; macOS ships unsigned, unnotarized DMGs
-  from GitHub releases (no Mac App Store and no macOS CI); iOS is source-build only. The macOS
+  from GitHub releases (no Mac App Store), built by `.github/workflows/build-macos.yml`;
+  iOS is source-build only. The macOS
   Runner is preconfigured with the Rusa bundle id and icon set.
 - Saved connection profiles live in platform secure storage (`flutter_secure_storage`;
   Android `minSdk 24`, Linux needs `libsecret-1-dev` to build); EULA/theme flags stay in
   `SharedPreferences`.
-- Tests: nine files in `test/`, **185 tests** — widget tests in `test/widget_test.dart`
+- Tests: ten files in `test/`, **207 tests** — widget tests in `test/widget_test.dart`
   plus `compass_density`, `json_auto_indent_formatter`, `mongo_json_parser`, `mongo_uri`,
-  `mongosh_interpreter`, `mongosh_completer`, `terminal`, `ssh_tunnel` (and the shared
+  `mongosh_interpreter`, `mongosh_completer`, `terminal`, `ssh_tunnel`, `collection_exporter` (and the shared
   `support/modal_harness.dart` helper). Patterns live in `docs/testing.md`.
 - Sample data sources of truth: `sample_library.json`, `sample_social_network.json` (repo root).
 - Legal text: `EULA.md` and `PRIVACY.md` (repo root) — bundled as Flutter assets
@@ -61,10 +62,10 @@ a **real MongoDB server** (via `mongo_dart`) swaps the global engine instance.
 
 ## Current status — read before you change anything
 
-_Verified 2026-11-28 (Flutter 3.50.1 / Dart 3.14.0): tests 185/185;
+_Verified 2026-12-05 (Flutter 3.50.1 / Dart 3.14.0): tests 207/207;
 `flutter analyze` exits 1 with 3 pre-existing deprecation infos — see below._
 
-- **`flutter test` is 185/185 — keep it green.** The nine `mobile:` tests guard the phone
+- **`flutter test` is 207/207 — keep it green.** The eleven `mobile:` tests guard the phone
   layouts (aggregations/schema/indexes at 320 px, the action sheet height cap, the
   connection-modal footer, the export format cards, the SSH tunnel form, and the keyboard
   inset above the Shell prompt).
@@ -136,6 +137,15 @@ _Verified 2026-11-28 (Flutter 3.50.1 / Dart 3.14.0): tests 185/185;
   (minimal header + `n / N` counter + Skip, one centered 448 px column, 12 px-radius cards with
   an accent border/ring when selected, quiet bottom bar). Keep new slides in that vocabulary
   (see `docs/ui.md` → `OnboardingModal`).
+- **Collection export streams document-by-document.** `ImportExportModal` lets the user pick
+  **Current query** (default; the tab's filter/projection/sort) or **Entire collection**
+  (ignores them), then streams through `CollectionExporter` into an `ExportSink`
+  (`lib/services/collection_exporter.dart`). Nothing is assembled in memory: `FileSink`
+  writes straight to the chosen path on desktop, Android/iOS write a temp file (from
+  `path_provider`) and open the OS share sheet (`share_plus`), and `MemoryExportSink` caps
+  **Copy to Clipboard** at 8 MB. `RealMongoService.streamDocuments` reads a server cursor
+  instead of the capped mirror, so "entire collection" is not truncated at
+  `maxDocsWhenOpened`. The dialog shows a progress bar with **Cancel Export**.
 - **Theme menu:** the header options menu and touch action sheet group the eight variants as
   `DARK THEMES` / `LIGHT THEMES`; the variant names are in invariant 11.
 - **Releases:** pushing a `v*` tag triggers `.github/workflows/build-linux-packages.yml`.
@@ -150,14 +160,21 @@ _Verified 2026-11-28 (Flutter 3.50.1 / Dart 3.14.0): tests 185/185;
   `rusa-community_<version>_windows_<arch>.zip` and a per-user NSIS installer
   `rusa-community_<version>_windows_<arch>_setup.exe` built from `windows/installer.nsi`
   (installs to `%LOCALAPPDATA%\Programs\Rusa`, writes only HKCU, registers an uninstaller;
-  no admin rights). Keep both artifact names in sync with `README.md`.
+  no admin rights). Keep both artifact names in sync with `README.md`. macOS is
+  `.github/workflows/build-macos.yml`: one `macos-latest` leg per variant
+  (`universal` and `arm64`), each built with Flutter's `enable-macos-arm64-only` flag,
+  ad-hoc signed with `macos/Runner/Release.entitlements`, and `lipo`-asserted before
+  packaging (`universal` must hold both slices, `arm64` only arm64). It publishes
+  `rusa-community_<version>_macos_universal.dmg` and
+  `rusa-community_<version>_macos_arm64.dmg` — the same names and layout `mac-create-dmg.sh`
+  produces locally, so keep the two in sync.
 
 ## Commands
 
 | Task | Command |
 |---|---|
 | Static analysis | `flutter analyze` (3 pre-existing deprecation infos; see status) |
-| Tests (185/185 — keep green) | `flutter test` |
+| Tests (207/207 — keep green) | `flutter test` |
 | Run a single test file | `flutter test test/widget_test.dart` |
 | Run one test by name | `flutter test test/widget_test.dart --plain-name "exact test name"` |
 | Run desktop app (Windows) | `flutter run -d windows` |
@@ -167,7 +184,7 @@ _Verified 2026-11-28 (Flutter 3.50.1 / Dart 3.14.0): tests 185/185;
 | Build Linux release | `flutter build linux --release` |
 | Build Windows release | `flutter build windows --release` |
 | Build macOS release | `flutter build macos --release` |
-| Build macOS DMGs (local only) | `./mac-create-dmg.sh [version]` (defaults to `0.0.0-dev`) → `dist/rusa-community_<version>_macos_universal.dmg` + `dist/rusa-community_<version>_macos_arm64.dmg` (needs `create-dmg`; no CI) |
+| Build macOS DMGs (local only) | `./mac-create-dmg.sh [version]` (defaults to `0.0.0-dev`) → `dist/rusa-community_<version>_macos_universal.dmg` + `dist/rusa-community_<version>_macos_arm64.dmg` (needs `create-dmg`); CI builds the same two DMGs (`.github/workflows/build-macos.yml`) |
 | Build Android APK | `flutter build apk --release` |
 | Regenerate launcher icons | `dart run flutter_launcher_icons` (after replacing `assets/icon/icon.png`) |
 
@@ -224,6 +241,8 @@ in the repo — Flutter tooling only.
    `Exception: E11000 duplicate key error collection: <db>.<coll> index: <indexName>`
 9. **Never throw out of `build()`.** The engine's `findDocuments` returns an empty result on
    parse errors; UI input parsing uses `tolerantParse` inside try/catch. Keep it that way.
+   `streamDocuments` follows the same rule: an invalid filter yields no documents instead of
+   throwing into an export.
 10. **Icons are `CompassSvg` + `CompassSvgIcons.<name>`** (inline SVG string constants in
     `lib/icons/compass_svg_icons.dart`), never Material `Icon`. 38 icons exist; add new ones
     as new `static const String` SVG literals.
@@ -299,6 +318,7 @@ in the repo — Flutter tooling only.
 | `RealMongoService` (live server) | `lib/services/real_mongo_service.dart` |
 | `SshTunnel` (bastion port forward), `parseMongoUriTarget`, `rewriteMongoUriForLocalPort` | `lib/services/ssh_tunnel.dart` |
 | `SshTunnelConfig` (per-profile SSH settings) | `lib/models/ssh_tunnel_config.dart` |
+| `CollectionExporter`, `ExportSink` / `FileSink` / `MemoryExportSink`, `runExport` | `lib/services/collection_exporter.dart` |
 | `appendAuthSource`, `authSourceFromUri` (Authentication Database → URI) | `lib/utils/mongo_uri.dart` |
 | All models (`MongoDocument`, `QueryFilterOptions`, …) | `lib/models/mongo_models.dart` |
 | `CollectionTab` | `lib/models/collection_tab.dart` |

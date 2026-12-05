@@ -1,6 +1,6 @@
 # Testing — `test/`
 
-Companion to root `AGENTS.md`. Nine files, **185 tests**:
+Companion to root `AGENTS.md`. Ten files, **207 tests**:
 
 | File | What it covers |
 |---|---|
@@ -12,16 +12,17 @@ Companion to root `AGENTS.md`. Nine files, **185 tests**:
 | `test/compass_density_test.dart` | unit tests for the desktop/touch density profiles |
 | `test/json_auto_indent_formatter_test.dart` | unit tests for the JSON auto-indent formatter |
 | `test/ssh_tunnel_test.dart` | URI targeting/rewriting for the SSH tunnel, `SshTunnelConfig` / profile persistence, host-key pin matching, and the connect dialog's tunnel form (including the pinned-key Clear action) |
+| `test/collection_exporter_test.dart` | streaming export: JSON chunk framing vs `JsonEncoder`, CSV header/quoting, scope (current query vs whole collection), `FileSink` / `MemoryExportSink`, cancellation, and the engine's `streamDocuments` / `countMatching` / `collectFieldNames` |
 | `test/mongo_uri_test.dart` | `appendAuthSource` / `authSourceFromUri` — the Authentication Database field's effect on connection URIs |
 | `test/support/modal_harness.dart` | not a test file: shared `Directionality`/`Overlay`/theme/density wrapper for tests that pump a bare modal |
 
-> **Status: 185 pass / 0 fail.** `flutter analyze` exits 1 with 3 pre-existing
+> **Status: 207 pass / 0 fail.** `flutter analyze` exits 1 with 3 pre-existing
 > `deprecated_member_use` infos (see `AGENTS.md`); introduce no new issues.
 
 ## Commands
 
 ```bash
-flutter test                              # all — expect 185/185
+flutter test                              # all — expect 207/207
 flutter test test/widget_test.dart        # just the widget tests
 flutter test test/mongosh_interpreter_test.dart
 flutter analyze                           # expect only the 3 known deprecation infos (exit 1)

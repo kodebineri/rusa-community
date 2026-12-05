@@ -7,9 +7,9 @@
 ; Compile it from the repository root (or anywhere - relative paths below are
 ; resolved against this file's own directory):
 ;
-;   makensis /DAPP_VERSION=1.1.2 /DAPP_VERSION_QUAD=1.1.2.0 /DAPP_ARCH=x64 ^
+;   makensis /DAPP_VERSION=1.1.3 /DAPP_VERSION_QUAD=1.1.3.0 /DAPP_ARCH=x64 ^
 ;            /DSRCDIR=C:\...\build\windows\x64\runner\Release ^
-;            /DOUTFILE=C:\...\dist\rusa-community_1.1.2_windows_x64_setup.exe ^
+;            /DOUTFILE=C:\...\dist\rusa-community_1.1.3_windows_x64_setup.exe ^
 ;            windows\installer.nsi
 ;
 ; The Release directory must contain rusa.exe plus the usual Flutter bundle

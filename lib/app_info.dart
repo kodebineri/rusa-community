@@ -12,10 +12,10 @@ class AppInfo {
   const AppInfo._();
 
   /// Semantic version — the part before `+` in pubspec's `version:`.
-  static const String version = '1.1.2';
+  static const String version = '1.1.3';
 
   /// Build number — the part after `+` in pubspec's `version:`.
-  static const String buildNumber = '7';
+  static const String buildNumber = '8';
 
   /// The complete `version:` string from `pubspec.yaml` (`<version>+<build>`).
   static const String fullVersion = '$version+$buildNumber';

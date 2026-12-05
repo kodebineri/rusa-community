@@ -558,6 +558,81 @@ class RealMongoService extends LocalMongoEngine {
     return docs;
   }
 
+  /// Builds the driver selector for [filter] / [sort] / [project].
+  ///
+  /// Values from the query bar are in the mirror's JSON form (`{"$oid": …}`
+  /// becomes a [MongoObjectId]), so they go through the same denormalisation
+  /// as writes to restore real BSON types before being sent to the server.
+  mdb.SelectorBuilder _exportSelector(
+    String dbName,
+    String collName, {
+    required String filter,
+    required String sort,
+    required String project,
+  }) {
+    final parts = parseQueryParts(
+      filter: filter,
+      project: project,
+      sort: sort,
+    );
+    final builder = mdb.SelectorBuilder();
+
+    if (parts != null && parts.filter.isNotEmpty) {
+      final denormalised = _denormalizeFilter(dbName, collName, parts.filter);
+      builder.map[mdb.keyQuery] = denormalised;
+    }
+    if (parts != null && parts.sort.isNotEmpty) {
+      builder.map[mdb.keyOrderby] = {
+        for (final entry in parts.sort.entries)
+          entry.key.toString(): entry.value,
+      };
+    }
+    if (parts != null && parts.project.isNotEmpty) {
+      final fields = <String, Object>{};
+      parts.project.forEach((key, value) {
+        if (value == 0 || value == 1) {
+          fields[key.toString()] = value as Object;
+        } else if (value == true) {
+          fields[key.toString()] = 1;
+        } else if (value == false) {
+          fields[key.toString()] = 0;
+        }
+      });
+      if (fields.isNotEmpty) builder.paramFields.addAll(fields);
+    }
+    // No sort / limit: the cursor is read to exhaustion, in server order.
+    return builder;
+  }
+
+  /// Streams an export straight from a server cursor.
+  ///
+  /// The in-memory mirror is *not* used: it is capped at
+  /// [maxDocsWhenOpened] documents, so exporting "the whole collection" from
+  /// it would silently truncate a large collection. A `batchSize` keeps the
+  /// driver's own buffering predictable, and each document is mapped and
+  /// yielded before the next arrives.
+  @override
+  Stream<MongoDocument> streamDocuments(
+    String dbName,
+    String collName, {
+    String filter = '',
+    String project = '',
+    String sort = '',
+  }) async* {
+    final dbHandle = await _openDb(dbName);
+    final selector = _exportSelector(
+      dbName,
+      collName,
+      filter: filter,
+      sort: sort,
+      project: project,
+    );
+    final stream = dbHandle.collection(collName).find(selector);
+    await for (final raw in stream) {
+      yield MongoDocument.fromMap(_normalizeMap(raw));
+    }
+  }
+
   /// The server's total document count for [coll], or null if it can't be read.
   Future<int?> _loadDocumentCount(mdb.DbCollection coll) async {
     try {
