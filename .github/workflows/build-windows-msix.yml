@@ -112,6 +112,12 @@ jobs:
           "MSIX_VERSION=$msixVersion" >> $env:GITHUB_ENV
           Write-Host "version=$version msixVersion=$msixVersion"
 
+      - name: Build Flutter Windows Release (${{ matrix.arch }})
+        run: flutter build windows --release
+
+      # `flutter build windows` must run here first: `msix:create` resolves its
+      # source folder before its own build would happen, so the packer is told
+      # not to build (`--build-windows false`) and just consumes the bundle.
       - name: Build MSIX
         shell: pwsh
         env:
@@ -126,9 +132,43 @@ jobs:
             throw "MSIX_IDENTITY_NAME and MSIX_PUBLISHER must be set as repository variables (Settings > Secrets and variables > Actions > Variables). They come from Partner Center > Product identity."
           }
 
+          # Locate the bundle `flutter build windows` just produced. Depending on
+          # the SDK version it lands either directly in `runner\Release` or in an
+          # architecture subfolder, so accept both.
+          $candidates = @(
+            "build\windows\${{ matrix.arch }}\runner\Release",
+            "build\windows\runner\Release"
+          )
+          $folder = $candidates | Where-Object { Test-Path "$_\rusa.exe" } | Select-Object -First 1
+          if (-not $folder) {
+            throw "No ${{ matrix.arch }} bundle found in: $($candidates -join ', ')"
+          }
+          Write-Host "MSIX source bundle: $folder"
+
+          # `msix` 3.18.0 resolves its source folder TWICE, in this order:
+          #   validateConfigValues      -> build\windows\arm64\runner\Release
+          #   validateWindowsBuildFiles -> build\windows\arm64\arm64\runner\Release
+          # because it appends `architecture` to the path it just resolved.
+          # Without the second level present it exits with
+          # "cannot find arm64 build folder at: ...\arm64\arm64", before the
+          # packer even runs.
+          #
+          # So arm64 needs the bundle under `build\windows\arm64\arm64\runner\
+          # Release`. Placing it there directly also stops the tool from running
+          # its own `flutter build windows`, which would rebuild the whole app a
+          # second time (minutes, and it needs the arm64 SDK on the host).
+          if ("${{ matrix.arch }}" -eq 'arm64') {
+            New-Item -ItemType Directory -Force -Path "build\windows\arm64\arm64" | Out-Null
+            Copy-Item $folder "build\windows\arm64\arm64\runner\Release" -Recurse -Force
+            if (!(Test-Path "build\windows\arm64\arm64\runner\Release\rusa.exe")) {
+              throw "Failed to stage the arm64 bundle under build\windows\arm64\arm64\runner\Release."
+            }
+          }
+
           # Command-line values override the placeholders in pubspec.yaml.
           dart run msix:create `
             --store `
+            --build-windows false `
             --architecture "${{ matrix.arch }}" `
             --identity-name "$env:MSIX_IDENTITY_NAME" `
             --publisher "$env:MSIX_PUBLISHER" `
