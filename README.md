@@ -206,6 +206,10 @@ and Arm64 (Snapdragon / Copilot+ PCs):
    → **Properties** → check **Unblock** → **Apply**.
 4. Launch **Rusa** (installer) or run `rusa.exe` (portable).
 
+A Microsoft Store listing is also prepared; the Store package is MSIX (signed by
+Microsoft), separate from the downloads above. See
+[`docs/microsoft-store-listing.md`](docs/microsoft-store-listing.md).
+
 ### Android
 
 Rusa runs on Android 7.0 (API 24) or later. Install it from [Google Play][play].

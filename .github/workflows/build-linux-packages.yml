@@ -108,7 +108,7 @@ jobs:
           Package: rusa-community
           Version: ${VERSION}
           Architecture: ${ARCH}
-          Maintainer: Kodebineri <kodebineri@gmail.com>
+          Maintainer: Kodebineri Software <kodebineri@gmail.com>
           Description: Rusa Community MongoDB GUI Client (${ARCH})
           Section: utils
           Priority: optional
@@ -223,7 +223,7 @@ jobs:
           pkgdesc = Rusa Community MongoDB GUI Client (${ARCH})
           url = https://rusa.deveditortools.com
           builddate = $(date +%s)
-          packager = Kodebineri <kodebineri@gmail.com>
+          packager = Kodebineri Software <kodebineri@gmail.com>
           size = $(du -sb "${PKG_DIR}" | cut -f1)
           arch = ${ARCH}
           license = GPL3
@@ -240,7 +240,7 @@ jobs:
           pkgarch = ${ARCH}
           pkgbase = ${PKG_NAME}
           builddate = $(date +%s)
-          packager = Kodebineri <kodebineri@gmail.com>
+          packager = Kodebineri Software <kodebineri@gmail.com>
           buildenv = !distcc !color !ccache check !sign
           EOF
 
@@ -388,7 +388,7 @@ jobs:
             /usr/share/icons/hicolor/256x256/apps/rusa-community.png
 
             %changelog
-            * Tue Nov 10 2026 Maintainer <kodebineri@gmail.com> - ${RPM_VERSION}-${RPM_RELEASE}
+            * Tue Nov 10 2026 Kodebineri Software <kodebineri@gmail.com> - ${RPM_VERSION}-${RPM_RELEASE}
             - Release ${RPM_VERSION}-${RPM_RELEASE}
             EOF
 

@@ -49,6 +49,13 @@ a **real MongoDB server** (via `mongo_dart`) swaps the global engine instance.
   `dart run flutter_launcher_icons` — then check `ios/Runner.xcodeproj/project.pbxproj`:
   recent versions wrongly rewrite `ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS`
   to `AppIcon` (it must stay `YES`).
+- **Installer icon is separate:** `assets/icon/setup.png` (757×694, transparent) feeds the
+  NSIS installer/uninstaller icon via `dart run tool/generate_installer_icon.dart`, which
+  centres it on a square canvas and writes the multi-size
+  `windows/runner/resources/setup_icon.ico` (16–256 px). `windows/installer.nsi`'s
+  `!define ICONFILE` points at that file, **not** at `app_icon.ico`, so the installer is
+  visually distinct from the app. Both Windows workflows run the generator, so a stale
+  committed `.ico` can never reach a release; re-run it after replacing `setup.png`.
 - **Identifiers:** OS app id is **`com.kodebineri.rusa`** (Android `applicationId`/`namespace`
   + `MainActivity` package, iOS `PRODUCT_BUNDLE_IDENTIFIER`; macOS
   `macos/Runner/Configs/AppInfo.xcconfig`, where `PRODUCT_NAME = Rusa`). Windows `Runner.rc`
@@ -160,7 +167,13 @@ _Verified 2026-12-05 (Flutter 3.50.1 / Dart 3.14.0): tests 207/207;
   `rusa-community_<version>_windows_<arch>.zip` and a per-user NSIS installer
   `rusa-community_<version>_windows_<arch>_setup.exe` built from `windows/installer.nsi`
   (installs to `%LOCALAPPDATA%\Programs\Rusa`, writes only HKCU, registers an uninstaller;
-  no admin rights). Keep both artifact names in sync with `README.md`. macOS is
+  no admin rights). Keep both artifact names in sync with `README.md`. **Microsoft Store
+  submissions use MSIX, not the NSIS EXE**: Store policy 10.2.9 requires every submitted
+  EXE/MSI *and all its PE files* to be CA-signed, while a Store-submitted MSIX is signed by
+  Microsoft. `pubspec.yaml` → `msix_config` and `.github/workflows/build-windows-msix.yml`
+  build it (`dart run msix:create --store`, output
+  `dist/rusa-community_<version>_windows_<arch>.msix`); `identity_name` / `publisher` /
+  `publisher_display_name` come from Partner Center and must match byte-for-byte. macOS is
   `.github/workflows/build-macos.yml`: one `macos-latest` leg per variant
   (`universal` and `arm64`), each built with Flutter's `enable-macos-arm64-only` flag,
   ad-hoc signed with `macos/Runner/Release.entitlements`, and `lipo`-asserted before
@@ -187,6 +200,8 @@ _Verified 2026-12-05 (Flutter 3.50.1 / Dart 3.14.0): tests 207/207;
 | Build macOS DMGs (local only) | `./mac-create-dmg.sh [version]` (defaults to `0.0.0-dev`) → `dist/rusa-community_<version>_macos_universal.dmg` + `dist/rusa-community_<version>_macos_arm64.dmg` (needs `create-dmg`); CI builds the same two DMGs (`.github/workflows/build-macos.yml`) |
 | Build Android APK | `flutter build apk --release` |
 | Regenerate launcher icons | `dart run flutter_launcher_icons` (after replacing `assets/icon/icon.png`) |
+| Regenerate installer icon | `dart run tool/generate_installer_icon.dart` (after replacing `assets/icon/setup.png`) |
+| Build Windows MSIX (Microsoft Store) | `dart run msix:create --store` → `dist/rusa-community.msix` (config in `pubspec.yaml` → `msix_config`) |
 
 Run `flutter analyze` before `flutter test`; keep tests green and introduce no new analyze
 issues (the 3 above are pre-existing). There is no JS/npm build step, codegen, or `build_runner`
@@ -201,7 +216,7 @@ in the repo — Flutter tooling only.
 | `docs/ui.md` | touch any widget: modals, document views, header/sidebar/query bar/tab bar/terminal, icons, or theme (`lib/widgets/*`, `lib/theme/*`, `lib/icons/*`) |
 | `docs/testing.md` | write or fix tests in `test/widget_test.dart` |
 | `docs/play-store-listing.md` | prepare Google Play metadata, screenshots, data-safety answers, or a release checklist |
-| `docs/microsoft-store-listing.md` | prepare Microsoft Store listing copy, packaging choice (MSIX vs EXE), screenshots, or the Store release checklist |
+| `docs/microsoft-store-listing.md` | prepare Microsoft Store listing copy, MSIX packaging, screenshots, or the Store release checklist |
 | `docs/performance-benchmarks.md` | refresh/cite Windows startup, memory and binary-size numbers (one-off local measurements, 2026-11-12) |
 
 ## Hard invariants (do not break)

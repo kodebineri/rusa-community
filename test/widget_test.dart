@@ -2619,14 +2619,24 @@ void main() {
     expect(find.text('Download Again'), findsNothing);
 
     // The export streams to a real file, so it has to run outside the fake
-    // async zone `testWidgets` installs.
+    // async zone `testWidgets` installs. Wait on the file *and* its size
+    // settling rather than a fixed budget: the suite may be running its other
+    // tests concurrently and a slow write must not be read as a failure.
     await tester.runAsync(() async {
       await tester.tap(find.text('Download'));
-      for (var i = 0; i < 200 && !target.existsSync(); i++) {
+      var lastSize = -1;
+      var stable = 0;
+      for (var i = 0; i < 1200; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 5));
+        if (!target.existsSync()) continue;
+        final size = target.lengthSync();
+        if (size > 0 && size == lastSize) {
+          if (++stable >= 4) break;
+        } else {
+          stable = 0;
+          lastSize = size;
+        }
       }
-      // Let the completion `setState` land.
-      await Future<void>.delayed(const Duration(milliseconds: 50));
     });
     await tester.pump();
 

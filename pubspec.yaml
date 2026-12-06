@@ -42,6 +42,56 @@ dev_dependencies:
   # Generates the Android / iOS / Windows launcher icons from
   # `assets/icon/icon.png` (run: `dart run flutter_launcher_icons`).
   flutter_launcher_icons: ^0.14.1
+  # Packs the Flutter Windows release bundle as MSIX for the Microsoft Store.
+  # Required because Store policy 10.2.9 demands a CA-chained signature for the
+  # EXE/MSI route; Store-submitted MSIX is signed by Microsoft instead.
+  msix: ^3.18.0
+  # Converts assets/icon/setup.png into the multi-size NSIS installer icon
+  # (tool/generate_installer_icon.dart).
+  image: ^4.13.1
+
+# Microsoft Store packaging (`dart run msix:create --store`).
+#
+# Three different fields all get called "publisher". They are NOT interchangeable:
+#
+#   1. `publisher` (manifest Identity@Publisher, looks like `CN=<GUID>`)
+#      Assigned by Partner Center. Must match byte-for-byte. It is NOT your
+#      company name and NOT something you choose.
+#
+#   2. `publisher_display_name` (manifest Properties/PublisherDisplayName)
+#      The human-readable name shown to customers. Comes from the account-level
+#      Publisher display name set in
+#      Partner Center > Account settings > Organization profile > Legal info >
+#      Contact info, and it is case/space sensitive here too.
+#      A trade name is allowed here only if the account was registered under it
+#      (or it is recorded as a DBA); it need not equal the legal entity name.
+#
+#   3. The "Developed by" field on the Store listing
+#      Free text, optional, and the right place for branding that differs from
+#      the verified publisher name.
+#
+# Placeholders below are NOT valid for submission. Replace all three from the
+# Partner Center Product identity / Legal info pages before building.
+msix_config:
+  display_name: Rusa
+  # Verified Partner Center value (Legal info > Contact info > Public info >
+  # Publisher name). Already "Kodebineri Software"; no account change needed.
+  publisher_display_name: Kodebineri Software
+  # TODO: replace with Partner Center > Product > Product identity >
+  # Package/Identity/Name (for example 12345PTKodebineriAlgoritmaInovasi.Rusa).
+  identity_name: PTKodebineriAlgoritmaInovasi.Rusa
+  # TODO: replace with Product identity > Package/Identity/Publisher.
+  publisher: CN=00000000-0000-0000-0000-000000000000
+  # Derived from pubspec `version:` (1.1.3 -> 1.1.3.0); the fourth field is the
+  # Store's revision and must stay 0 for new submissions.
+  msix_version: 1.1.3.0
+  logo_path: assets/icon/icon.png
+  # MongoDB connections, Atlas, and mutating documents over the network.
+  capabilities: internetClient
+  # Store packages are signed by Microsoft; no local certificate needed.
+  store: true
+  output_name: rusa-community
+  output_path: dist
 
 # Launcher icon source of truth. Re-run `dart run flutter_launcher_icons`
 # after replacing `assets/icon/icon.png` (1024x1024, no alpha).

@@ -86,6 +86,9 @@ jobs:
       - name: Install Pub Dependencies
         run: flutter pub get
 
+      - name: Generate Installer Icon
+        run: dart run tool/generate_installer_icon.dart
+
       - name: Build Flutter Windows Release (${{ matrix.arch }})
         run: flutter build windows --release
 

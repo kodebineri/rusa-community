@@ -214,19 +214,25 @@ No account or login is required to review this app.
    mongodb+srv:// URI. No credentials are bundled and none are needed to pass
    certification.
 
-Installer: NSIS, per-user, no administrator rights. Silent switches: /S
-(install) and /S (uninstall); /D=<path> overrides the directory. The
-installer writes only to HKCU and %LOCALAPPDATA%\Programs\Rusa, and
-registers an uninstaller under Settings > Apps.
+Package: MSIX (x64 and Arm64), full-trust desktop app. It requires the
+internetClient capability because it connects to a user-configured MongoDB
+server; nothing is contacted unless the user configures one. There is no
+telemetry, analytics, or update check.
 
-The app makes no network calls unless the user configures a MongoDB server;
-there is no telemetry, analytics, or update check.
+The app writes only to its per-user AppData package location; no machine-wide
+changes and no admin rights are needed. Uninstall is handled by the Store.
 ```
 
-### Silent install: verified working
+### Silent install: verified working (EXE path, no longer used)
 
-`/S` already works — no installer change is needed. Verified on 2026-12-05 against
-`rusa-community_1.1.3_windows_x64_setup.exe`:
+Kept as a record. The EXE submission was rejected under policy 10.2.9 for being unsigned, so
+the Store package is MSIX and none of this applies to the current submission. `/S` does work
+if the EXE path is ever revisited — verified on 2026-12-05 against
+`rusa-community_1.1.3_windows_x64_setup.exe`.
+
+Note this matters: **silent install was not the failure.** The only rejection reason was
+signing. If a certificate is ever purchased, the EXE path becomes viable with no installer
+changes at all.
 
 ```powershell
 # silent install into a throwaway directory
@@ -255,36 +261,139 @@ The `MUI_PAGE_*` macros do **not** need guarding: NSIS skips the wizard pages en
 `SilentInstall silent` would only change behaviour when someone double-clicks the installer,
 and is not required by the Store.
 
-Enter `/S` in Partner Center's **Installer parameters** field. Use `/S` and not `-s` or
-`/silent`; `/D=` is supported but the Store supplies the directory itself, so leave it out.
-
 ## Packaging: which submission path
 
-Microsoft supports two submissions for a Win32 desktop app. Rusa fits the second cleanly:
+> **Status (2026-12-06): the EXE submission was rejected.** Certification failed policy 10.2.9
+> because the NSIS installer was unsigned. Of the two available paths, **MSIX is now the
+> one being used**; the EXE notes are kept only so the earlier decision and its cost are
+> recorded.
 
-| | MSIX | **EXE (recommended here)** |
+Microsoft supports two submissions for a Win32 desktop app:
+
+| | **MSIX (chosen)** | EXE / MSI |
 |---|---|---|
-| Package | Rebuild as MSIX, sandboxed | Keep the NSIS installer you already ship |
-| Auto-update | Store-managed | **You keep your own update path** (and can ship from GitHub too) |
-| Code signing | Store re-signs | **Unsigned is accepted**; signing is "highly recommended", not required |
-| Effort | New packaging pipeline, new identity, sandbox entitlement work | Upload the existing artifact; `/S` already works |
+| Package | Rebuild the Flutter bundle as MSIX | Keep the NSIS installer |
+| Code signing | **Microsoft signs it** — no certificate needed | **You must buy a CA-chained certificate** and sign the setup EXE *and every PE file in it* |
+| Cost | None | Roughly $200–500/year, plus yearly re-verification |
+| Auto-update | Store-managed | Your own update path |
+| Effort | `msix` dev dependency + one workflow | `signtool` over each DLL in CI, then re-sign the payload and outer EXE |
 
-The EXE/MSI path also lets the same build be published on GitHub and in the Store without
-forking the release pipeline, which matters because `build-windows.yml` already publishes
-`rusa-community_<version>_windows_<arch>_setup.exe`.
+### Why the EXE path failed
 
-Requirements for that path, from Microsoft's docs:
+Policy 10.2.9 requires that the installer binary **and all of its Portable Executable files**
+be signed with a certificate chaining to the Microsoft Trusted Root Program. Rusa's bundle
+contains five PE files that would all need signing — `rusa.exe`, `flutter_windows.dll`, and
+the four plugin DLLs (`file_selector_windows`, `flutter_secure_storage_windows`,
+`share_plus`, `url_launcher_windows`) — plus the NSIS payload and the outer setup EXE.
 
-- A **secure, versioned URL** to a standalone installer hosted on your CDN
-  (`https://github.com/kodebineri/rusa-community/releases/download/v1.1.3/rusa-community_1.1.3_windows_x64_setup.exe`
-  satisfies both the HTTPS and versioned-URL rules).
-- **Not a downloader** — the installer must contain the payload. The NSIS installer does.
-- A **silent switch** — `/S` (verified above).
-- **Architecture** per package: submit the x64 installer, and the Arm64 one as a second
-  package. Partner Center serves the right one per device.
-- The installer must write `ProductName`, `Publisher`, version, and an Add/Remove Programs
-  entry. NSIS already writes `DisplayName`, `DisplayVersion`, `Publisher`, `DisplayIcon`,
-  `InstallLocation`, `UninstallString`, and `QuietUninstallString`.
+Microsoft recommends **Trusted Signing** for this. Two constraints matter:
+
+- Public Trust certificates are available to organizations in the US, Canada, EU, UK,
+  Australia, NZ, Japan, South Korea, Singapore, Switzerland, Norway and Israel; **individual
+  developers only in the US or Canada**. As a **PT in Indonesia**, only an *organization*
+  identity validation qualifies — and the organization address on the certificate must be a
+  real, verifiable Indonesian business address.
+- Organization identity validation takes 1–30 business days, and a wrong address means
+  starting over.
+
+That is achievable but slow and paid. MSIX avoids all of it.
+
+### The MSIX path (implemented)
+
+From the MSIX certification documentation:
+
+> **You don't need to provide your own code signing certificate for Store distribution—the
+> Store handles this automatically.**
+
+Configuration lives in `pubspec.yaml` under `msix_config`, and the package is built by
+`.github/workflows/build-windows-msix.yml`:
+
+```bash
+dart run msix:create --store      # → dist/rusa-community.msix
+```
+
+Verified locally on 2026-12-06: the package is produced (17.3 MB), contains `rusa.exe`,
+`flutter_windows.dll` and a generated `AppxManifest.xml` declaring
+`ProcessorArchitecture="x64"`, `runFullTrust` + `internetClient`, and the identity above.
+
+**Three values must come from Partner Center** and match byte-for-byte, or the package will
+not register:
+
+| Partner Center location | `msix_config` key | Workflow variable | This account |
+|---|---|---|---|
+| Package/Identity/Name | `identity_name` | `MSIX_IDENTITY_NAME` | *from Product identity* |
+| Package/Identity/Publisher (`CN=<GUID>`) | `publisher` | `MSIX_PUBLISHER` | *from Product identity* |
+| Package/Properties/PublisherDisplayName | `publisher_display_name` | `MSIX_PUBLISHER_DISPLAY` | `Kodebineri Software` |
+
+The `publisher` value is still a placeholder (`CN=00000000-…`). The workflow refuses to build
+if either variable is unset, and its verification step fails the build if the placeholder
+survives into the manifest.
+
+### Publisher name: settled
+
+Confirmed from **Partner Center → Account settings → Legal info → Contact info → Public info**:
+
+```text
+Publisher name:  Kodebineri Software
+Account type:    Company
+Seller ID:       97815690
+DUNS number:     781406778
+Legal entity:    PT Kodebineri Algoritma Inovasi (registered business)
+```
+
+**"Kodebineri Software" is already the verified Publisher name**, so it is the correct value
+for `publisher_display_name` and needs no account change. The legal entity is a PT, which is
+what the account was verified against; the publisher name is the trade name it publishes
+under. That is the normal, supported arrangement.
+
+Three fields get called "publisher", and they are not interchangeable:
+
+| Field | Value | Chosen by |
+|---|---|---|
+| `publisher` (`CN=<GUID>`) | *Product identity* | Partner Center, not editable |
+| `publisher_display_name` | `Kodebineri Software` | Account-level Publisher name, verified |
+| "Developed by" (listing) | `Kodebineri Software` | Free text |
+
+Because the publisher name is already the brand, no reconciliation is needed between the
+manifest, the listing and the account. The repo has been aligned to the same string
+(`CompanyName` in `windows/runner/Runner.rc`, `APP_PUBLISHER` in `windows/installer.nsi`, the
+macOS copyright, and the Linux `Maintainer`/`packager` fields) so the Windows file properties,
+Add/Remove Programs entry and Store listing all name the same publisher.
+
+Never put a value in the manifest that differs from Partner Center — that is the
+`PublisherDisplayName does not match` certification failure, and it is caught at submission,
+not at install.
+
+
+### Moving from the Win32 app to MSIX
+
+Microsoft's rejection message says it directly: to reuse the same name you must **delete the
+app name from the existing Win32 app** in Partner Center, then reserve it under a new MSIX
+product. Do the reservation *before* deleting, so the name is not lost to another developer.
+
+The submission screens also change. The earlier EXE attempt used the **EXE or MSI app** flow
+(*Packages* asked for a package URL, installer parameters, return codes). The MSIX flow is a
+different set of pages:
+
+| MSIX flow page | What it asks for | Rusa's answer |
+|---|---|---|
+| **Packages** | Upload `.msix` / `.msixupload` / `.msixbundle` | The `.msix` from `build-windows-msix.yml` |
+| **Pricing and availability** | Free/paid, markets, discoverability | Free, all markets |
+| **Properties** | Category, privacy policy, support info, declarations | Developer tools; `PRIVACY.md` URL |
+| **Age ratings** | IARC questionnaire | Developer tool, no UGC |
+| **Store listings** | Description, **1 screenshot**, optional extras | Copy is in this doc |
+
+There is no package URL and no NSIS in the MSIX flow, so the "keep the binary behind the URL
+stable" rule from 10.2.9 no longer applies.
+
+### Consequences to communicate
+
+- **Saved connection profiles do not migrate.** A packaged app writes `AppData` into a
+  per-package location, so existing portable/NSIS users re-enter their profiles once. Add
+  this to the release notes rather than letting it look like data loss.
+- **Updates come through the Store.** The MSIX distributed via the Store is updated by the
+  Store; keep shipping the NSIS installer and portable zip from
+  `build-windows.yml` for users who prefer them. The two channels are independent.
 
 ## Store settings
 
@@ -300,25 +409,27 @@ Requirements for that path, from Microsoft's docs:
 | Privacy policy URL | `https://github.com/kodebineri/rusa-community/blob/main/PRIVACY.md` | Required because the app can access user data (documents, credentials) |
 | Website | `https://github.com/kodebineri/rusa-community` | Optional |
 | Support contact | `support@deveditortools.com` | Same monitored address as Play |
-| Developed by | `kodebineri` | Must match the publisher name you control |
+| Developed by | `Kodebineri Software` | Same verified Publisher name; needs no change |
 | Age rating | Complete the questionnaire | A developer tool with no user-generated content rates low; answer honestly |
 | Accessibility declaration | **Leave unticked** | Microsoft explicitly warns against claiming accessibility without testing it. Rusa has not been through an accessibility audit |
 
 ## Graphic assets
 
+I previously overstated this. The box-art/poster requirements quoted in the pack-a-Win32-
+listing rejection message are **game** requirements; for an MSIX **app** the rules are:
+
 | Asset | Requirement | Status |
 |---|---|---|
-| **Box art 1:1** | Required. 300 × 300 px minimum; PNG recommended | **Missing** — `flutter_launcher_icons` generates `windows/runner/resources/app_icon.ico`, not Store art |
-| **Poster art 2:3** | Recommended. 720 × 1080 | **Missing** |
-| Screenshots | Required: 1; recommended: 4+; max 10. 1366 × 768 or larger, 16:9 | **Missing** |
-| Feature/promo images | Optional | Skip for v1 |
+| Screenshots | **Only one required** (desktop, 1366 × 768 or larger, PNG, ≤50 MB). 4+ recommended, 10 max | **Missing** |
+| Store logos | Optional for apps. The Store falls back to the package images | Not needed — `msix:create` already generates `StoreLogo`, `Square150x150Logo`, `Square44x44Logo`, tiles and splash from `assets/icon/icon.png` |
+| 1:1 app tile icon (300 × 300) | Optional, "strongly recommended". Only overrides the package icon | Optional |
+| 2:3 poster / 16:9 super hero art | Games only (super hero art matters if you upload trailers) | Not required |
 
-This is the real blocker, and it is worth being blunt: the Play doc has a full screenshot
-table because Play rewards it, but the Store listing is *required* to have a 1:1 box art and
-at least one screenshot. Neither exists in the repo.
+So the single hard blocker is **one desktop screenshot**. Everything else in the listing is
+text you already have.
 
 Suggested screenshot set, desktop-specific (same order logic as Play — shot 1 sells, the rest
-answer objections):
+answer objections). All six are worth shipping, but shot 1 is the only truly required one:
 
 | # | What the frame must show | Why it sells |
 |---|---|---|
@@ -342,19 +453,20 @@ Rules for the frames:
 ## Release checklist
 
 - **Reserve the name first.** It is held for 3 months; publishing late loses it.
-- **Installer is ready as-is.** `/S` silent install and silent uninstall both verified
-  (exit 0, no UI, no leftovers) — just enter `/S` as the installer parameter.
-- **Produce box art and screenshots**; nothing can be submitted without them.
-- **Tag a release** so `build-windows.yml` publishes both
-  `rusa-community_<version>_windows_x64_setup.exe` and the Arm64 setup, then use those
-  release URLs as the package URLs. Never overwrite an asset that has been submitted — the
-  binary on a package URL must not change after submission.
+- **Delete the Win32 app name in Partner Center**, then reserve it for a new **MSIX** product
+  (reserve before deleting). Set `MSIX_IDENTITY_NAME`, `MSIX_PUBLISHER` and
+  `MSIX_PUBLISHER_DISPLAY` (`Kodebineri Software`) as repository variables.
+- **Build the MSIX**: `dart run msix:create --store`, or let
+  `.github/workflows/build-windows-msix.yml` do it on a `v*` tag.
+- **Upload the `.msix`**, not the setup EXE. No certificate is needed — the Store signs it.
+- **Capture at least one desktop screenshot** (1366 × 768+, PNG). Everything else visual is
+  optional for an app.
 - **Submit x64 and Arm64 as separate packages** in one submission so Partner Center serves
-  the right build per device.
+  the right build per device (`build-windows-msix.yml` produces both).
 - **Paste the notes for certification** verbatim; they close the "no server configured"
-  objection before a tester opens a ticket.
+  objection before a tester opens a ticket. The MSIX version of those notes is below.
 - **Keep `PRIVACY.md`** reachable at the listed URL and identical to the bundled asset.
-- **Publish updates** by amending the package URL (a new submission), or by shipping through
-  your own update path — the Store does not force updates for EXE apps.
+- **Publish updates** by uploading a new `.msix` with a higher `msix_version` (the fourth
+  field stays `0`). Never overwrite a package already submitted.
 - **Do not claim accessibility** in this listing unless the app has been tested for it.
 - Consider emailing `trademark@mongodb.com` for written approval of the title, as with Play.

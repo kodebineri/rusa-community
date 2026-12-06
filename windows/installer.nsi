@@ -44,14 +44,17 @@ Unicode true
 !ifndef OUTFILE
   !define OUTFILE "..\dist\rusa-community_${APP_VERSION}_windows_${APP_ARCH}_setup.exe"
 !endif
+; Installer icon. Generated from assets/icon/setup.png by
+; `dart run tool/generate_installer_icon.dart`; a different, non-square image
+; from the app icon, so the installer is visually distinct in Explorer.
 !ifndef ICONFILE
-  !define ICONFILE "runner\resources\app_icon.ico"
+  !define ICONFILE "runner\resources\setup_icon.ico"
 !endif
 
 ; --- App identity (must match windows/runner/Runner.rc and the Linux packages)
 !define APP_NAME "Rusa"
 !define APP_EXE "rusa.exe"
-!define APP_PUBLISHER "kodebineri"
+!define APP_PUBLISHER "Kodebineri Software"
 !define APP_URL "https://github.com/kodebineri/rusa-community"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Rusa"
 
