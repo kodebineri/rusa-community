@@ -123,6 +123,7 @@ jobs:
         env:
           # Repository variables; `env` indirection keeps them out of the
           # command line so a missing value is obvious in the log.
+          MSIX_DISPLAY_NAME: ${{ vars.MSIX_DISPLAY_NAME }}
           MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
           MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
           MSIX_PUBLISHER_DISPLAY: ${{ vars.MSIX_PUBLISHER_DISPLAY }}
@@ -131,6 +132,12 @@ jobs:
               [string]::IsNullOrWhiteSpace($env:MSIX_PUBLISHER)) {
             throw "MSIX_IDENTITY_NAME and MSIX_PUBLISHER must be set as repository variables (Settings > Secrets and variables > Actions > Variables). They come from Partner Center > Product identity."
           }
+
+          # `display_name` lands in Package/Properties/DisplayName, which the
+          # Store validates against your reserved names. Default to the value in
+          # pubspec.yaml when the variable is not set.
+          $displayName = $env:MSIX_DISPLAY_NAME
+          if ([string]::IsNullOrWhiteSpace($displayName)) { $displayName = 'Rusa for MongoDB' }
 
           # Locate the bundle `flutter build windows` just produced. Depending on
           # the SDK version it lands either directly in `runner\Release` or in an
@@ -170,6 +177,7 @@ jobs:
             --store `
             --build-windows false `
             --architecture "${{ matrix.arch }}" `
+            --display-name "$displayName" `
             --identity-name "$env:MSIX_IDENTITY_NAME" `
             --publisher "$env:MSIX_PUBLISHER" `
             --publisher-display-name "$env:MSIX_PUBLISHER_DISPLAY" `
@@ -179,9 +187,15 @@ jobs:
 
       - name: Verify Package
         shell: pwsh
+        env:
+          # Same value the Build step used, so the guard below compares like for like.
+          MSIX_DISPLAY_NAME: ${{ vars.MSIX_DISPLAY_NAME }}
         run: |
           $msix = "dist\rusa-community_${env:APP_VERSION}_windows_${{ matrix.arch }}.msix"
           if (!(Test-Path $msix)) { throw "$msix was not produced." }
+
+          $displayName = $env:MSIX_DISPLAY_NAME
+          if ([string]::IsNullOrWhiteSpace($displayName)) { $displayName = 'Rusa for MongoDB' }
 
           # Guard against shipping the wrong architecture under this name, and
           # catch a manifest whose identity drifted from Partner Center.
@@ -206,8 +220,17 @@ jobs:
             throw "Manifest Identity does not match MSIX_IDENTITY_NAME ($env:MSIX_IDENTITY_NAME)."
           }
 
+          # Package/Properties/DisplayName must be a reserved Partner Center name.
+          # Certification fails with "uses a display name that you have not
+          # reserved" when it drifts, so fail the build here instead of at review.
+          $expectedDisplay = [regex]::Escape("<DisplayName>$displayName</DisplayName>")
+          if ($manifest -notmatch $expectedDisplay) {
+            throw "Package/Properties/DisplayName is not '$displayName'. Use a name actually reserved in Partner Center."
+          }
+
           $size = (Get-Item $msix).Length
-          Write-Host ("Verified {0} ({1:N1} MB, {2})" -f $msix, ($size / 1MB), "${{ matrix.arch }}")
+          Write-Host ("Verified {0} ({1:N1} MB, {2}, display name '{3}')" -f `
+            $msix, ($size / 1MB), "${{ matrix.arch }}", $displayName)
 
       - name: Upload MSIX Artifact (${{ matrix.arch }})
         if: ${{ success() || failure() }}

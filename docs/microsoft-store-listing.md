@@ -316,18 +316,55 @@ Verified locally on 2026-12-06: the package is produced (17.3 MB), contains `rus
 `flutter_windows.dll` and a generated `AppxManifest.xml` declaring
 `ProcessorArchitecture="x64"`, `runFullTrust` + `internetClient`, and the identity above.
 
-**Three values must come from Partner Center** and match byte-for-byte, or the package will
+**Four values must come from Partner Center** and match byte-for-byte, or the package will
 not register:
 
 | Partner Center location | `msix_config` key | Workflow variable | This account |
 |---|---|---|---|
+| Reserved product name | `display_name` | `MSIX_DISPLAY_NAME` | `Rusa for MongoDB` |
 | Package/Identity/Name | `identity_name` | `MSIX_IDENTITY_NAME` | *from Product identity* |
 | Package/Identity/Publisher (`CN=<GUID>`) | `publisher` | `MSIX_PUBLISHER` | *from Product identity* |
 | Package/Properties/PublisherDisplayName | `publisher_display_name` | `MSIX_PUBLISHER_DISPLAY` | `Kodebineri Software` |
 
 The `publisher` value is still a placeholder (`CN=00000000-…`). The workflow refuses to build
-if either variable is unset, and its verification step fails the build if the placeholder
-survives into the manifest.
+if any of the required variables is unset, and its verification step fails the build if the
+placeholder survives into the manifest.
+
+### `display_name` must be a *reserved* name
+
+This is the one that bites after the identity checks pass. Microsoft rejected the first MSIX
+with:
+
+> This package's manifest (Package/Properties/DisplayName) uses a display name that you have
+> not reserved: **Rusa**
+
+The package declared `Rusa`, but only `Rusa for MongoDB` was reserved. `msix_config.display_name`
+is copied verbatim into three places in `AppxManifest.xml`:
+
+```xml
+<Properties><DisplayName>…</DisplayName></Properties>
+<uap:VisualElements DisplayName="…">
+<uap:DefaultTile ShortName="…">
+```
+
+All three must be a name you have reserved. Two ways to get a short name:
+
+1. **Reserve the short form too.** Partner Center lets you hold several reservations for one
+   product; reserving `Rusa` alongside `Rusa for MongoDB` lets `display_name: Rusa` validate.
+   This keeps the Start-menu tile one word.
+2. **Use the reserved string as-is.** What is configured now: `Rusa for MongoDB`. The Start
+   menu and tile show the full name.
+
+Also note the two names are independent:
+
+- **Product name** (Store listing) is chosen per language in the *Store listings* step and is
+  not validated against the manifest.
+- **`display_name`** (manifest) is what Windows shows on the tile and in the app list.
+
+Keep them the same unless you deliberately want them to differ. For the listing copy itself,
+`Rusa for MongoDB` is the better Store title anyway: policy 10.1.1 requires a unique, non-
+descriptive name, and `Rusa: MongoDB Database Client` would read as descriptive text.
+
 
 ### Publisher name: settled
 

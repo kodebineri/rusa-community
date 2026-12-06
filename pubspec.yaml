@@ -73,15 +73,20 @@ dev_dependencies:
 # Placeholders below are NOT valid for submission. Replace all three from the
 # Partner Center Product identity / Legal info pages before building.
 msix_config:
-  display_name: Rusa
+  # MUST be one of the names reserved in Partner Center: the manifest's
+  # Package/Properties/DisplayName is validated against your reservations, and a
+  # mismatch fails preprocessing with "uses a display name that you have not
+  # reserved". Reserving the short form "Rusa" as well is the only way to keep a
+  # one-word display name; otherwise use the reserved string exactly.
+  display_name: Rusa for MongoDB
   # Verified Partner Center value (Legal info > Contact info > Public info >
   # Publisher name). Already "Kodebineri Software"; no account change needed.
   publisher_display_name: Kodebineri Software
   # TODO: replace with Partner Center > Product > Product identity >
   # Package/Identity/Name (for example 12345PTKodebineriAlgoritmaInovasi.Rusa).
-  identity_name: PTKodebineriAlgoritmaInovasi.Rusa
+  identity_name: KodebineriSoftware.RusaforMongoDB
   # TODO: replace with Product identity > Package/Identity/Publisher.
-  publisher: CN=00000000-0000-0000-0000-000000000000
+  publisher: CN=A7263C0B-A597-4550-97C7-CA920B38EE27
   # Derived from pubspec `version:` (1.1.3 -> 1.1.3.0); the fourth field is the
   # Store's revision and must stay 0 for new submissions.
   msix_version: 1.1.3.0
