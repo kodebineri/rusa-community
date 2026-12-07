@@ -359,6 +359,8 @@ jobs:
           files: |
             dist/rusa-community_*_windows_*.msix
           fail_on_unmatched_files: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload Latest-Named Assets to GitHub Release
         if: steps.release.outputs.rename == 'true'
@@ -372,7 +374,5 @@ jobs:
           files: |
             dist-latest/*
           fail_on_unmatched_files: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
