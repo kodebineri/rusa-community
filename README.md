@@ -277,7 +277,9 @@ CI builds the same two DMGs: pushing a `v*` tag runs
 `.github/workflows/build-macos.yml`, which builds each variant on `macos-latest`,
 checks the binary architectures with `lipo`, and attaches both DMGs to the GitHub
 release. Workflow runs, an existing release, and these local builds all use the
-same `rusa-community_<version>_macos_<arch>.dmg` names.
+same `rusa-community_<version>_macos_<arch>.dmg` names. Pushing the moving
+`latest` tag rebuilds the current tree and publishes it under the version of the
+release GitHub flags as latest, so the two always agree.
 
 ### Any OS — build from source
 

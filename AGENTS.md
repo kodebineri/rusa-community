@@ -158,7 +158,17 @@ _Verified 2026-12-05 (Flutter 3.50.1 / Dart 3.14.0): tests 207/207;
 - **Releases:** pushing a `v*` tag triggers `.github/workflows/build-linux-packages.yml`.
   It builds Debian, Arch and Fedora packages for amd64/arm64 (native arm runners), then
   publishes one GitHub Pages site with `apt/`, `arch/` and `rpm/` subdirectories plus one
-  GitHub release. **No CI runs analyze or tests.** Windows is one workflow,
+  GitHub release. **No CI runs analyze or tests.** The workflow also listens for the moving
+  `latest` tag: that ref is not a version, so every job resolves the package version with
+  `tool/resolve_package_version.sh` and names packages after it. `v1.2.3` → `1.2.3`; `latest`
+  → the version of the release GitHub marks as latest (`rusa-community_1.1.3_amd64.deb`, not
+  `..._latest_amd64.deb`), falling back to `pubspec.yaml` when no release resolves, and
+  warning if the tree's pubspec disagrees with that release; manual dispatch →
+  `0.0.0-dev`. So re-pushing `latest` rebuilds and republishes the current release under its
+  own version, and the same script feeds the Windows, MSIX and macOS workflows (their
+  `latest` pushes need the same treatment or only Linux would build). Never let a ref name
+  reach `dpkg-deb`/`rpmbuild`/pacman directly — all three reject a version not starting with
+  a digit. Windows is one workflow,
   `.github/workflows/build-windows.yml`, with an x64 + Arm64 matrix: the Arm64 leg runs on
   the native `windows-11-arm` runner (public repos only) and clones the SDK from git
   because Flutter ships no Windows Arm64 SDK archive yet; each leg asserts the built

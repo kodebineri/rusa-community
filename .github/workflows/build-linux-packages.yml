@@ -3,7 +3,12 @@ name: Build, Publish Linux Repos and GitHub Release
 on:
   push:
     tags:
+      # `v1.2.3` names the release. `latest` is a moving tag: it rebuilds the
+      # current tip and is packaged under the version of GitHub's latest release
+      # (see the "Resolve Package Version" step), so a `latest` build still
+      # produces rusa-community_1.1.3_amd64.deb, not rusa-community_latest_amd64.deb.
       - 'v*'
+      - 'latest'
   workflow_dispatch:
 
 permissions:
@@ -31,6 +36,18 @@ jobs:
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v4
+
+      - name: Resolve Package Version
+        id: version
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # A `v1.2.3` tag names the release; the moving `latest` tag takes the
+          # version of GitHub's latest release (see the script for why).
+          VERSION="$(bash tool/resolve_package_version.sh)"
+          echo "Package version: $VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Install Linux Build Dependencies
         run: |
@@ -66,10 +83,12 @@ jobs:
 
       - name: Create .deb Package
         run: |
-          RAW_TAG="${GITHUB_REF_NAME}"
-          VERSION="${RAW_TAG#v}"
-          if [ "${{ github.ref_type }}" != "tag" ] || [ -z "$VERSION" ]; then
-            VERSION="0.0.0-dev"
+          VERSION="${{ steps.version.outputs.version }}"
+          # Defensive: a version that does not start with a digit makes
+          # dpkg-deb reject the package outright.
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9][0-9A-Za-z.+~-]*$'; then
+            echo "::error::Invalid package version '$VERSION'."
+            exit 1
           fi
 
           ARCH="${{ matrix.target_arch }}"
@@ -142,6 +161,16 @@ jobs:
       - name: Checkout Source Code
         uses: actions/checkout@v4
 
+      - name: Resolve Package Version
+        id: version
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="$(bash tool/resolve_package_version.sh)"
+          echo "Package version: $VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
       - name: Install Linux Build Dependencies
         run: |
           sudo apt-get update
@@ -176,16 +205,27 @@ jobs:
 
       - name: Create Native Arch Linux Package (.pkg.tar.zst)
         run: |
-          RAW_TAG="${GITHUB_REF_NAME}"
-          RAW_VERSION="${RAW_TAG#v}"
-          if [ "${{ github.ref_type }}" != "tag" ] || [ -z "$RAW_VERSION" ]; then
-            RAW_VERSION="0.0.0"
+          RAW_VERSION="${{ steps.version.outputs.version }}"
+          # pacman needs pkgver to start with a digit as well.
+          if ! printf '%s' "$RAW_VERSION" | grep -Eq '^[0-9][0-9A-Za-z.+~-]*$'; then
+            echo "::error::Invalid package version '$RAW_VERSION'."
+            exit 1
           fi
-          PKG_VERSION="${RAW_VERSION%%-*}"
-          PKG_RELEASE="${RAW_VERSION#*-}"
-          if [ "$PKG_RELEASE" = "$RAW_VERSION" ]; then
+          # pkgver may not contain a hyphen, and pkgrel must be a positive
+          # integer. So a numeric suffix (`1.0.0-1`) becomes pkgrel, while a
+          # named suffix (`0.0.0-dev`) stays in pkgver as `0.0.0_dev` with
+          # pkgrel 1 - otherwise pacman gets `pkgver = 0.0.0-dev`, which it
+          # rejects, or an uninstallable `pkgrel = dev`.
+          BASE_VERSION="${RAW_VERSION%-*}"
+          SUFFIX="${RAW_VERSION##*-}"
+          if [ "$SUFFIX" != "$RAW_VERSION" ] && [ -n "$SUFFIX" ] && [ -z "${SUFFIX//[0-9]/}" ]; then
+            PKG_VERSION="$BASE_VERSION"
+            PKG_RELEASE="$SUFFIX"
+          else
+            PKG_VERSION="$RAW_VERSION"
             PKG_RELEASE="1"
           fi
+          PKG_VERSION="${PKG_VERSION//-/_}"
 
           ARCH="${{ matrix.target_arch }}"
           PKG_NAME="rusa-community"
@@ -272,6 +312,16 @@ jobs:
       - name: Checkout Source Code
         uses: actions/checkout@v4
 
+      - name: Resolve Package Version
+        id: version
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="$(bash tool/resolve_package_version.sh)"
+          echo "Package version: $VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
       - name: Install Build Dependencies & Tools
         run: |
           sudo apt-get update
@@ -315,13 +365,13 @@ jobs:
             cd /workspace
 
             # NB: this script runs inside the container, so GITHUB_* env vars are
-            # NOT present. Derive the version from workflow expressions (expanded
-            # by the runner before the container starts) or the tag is lost and
-            # every package becomes 0.0.0-1.
-            RAW_TAG="${{ github.ref_name }}"
-            RAW_VERSION="${RAW_TAG#v}"
-            if [ "${{ github.ref_type }}" != "tag" ] || [ -z "$RAW_VERSION" ]; then
-              RAW_VERSION="0.0.0-dev"
+            # NOT present. The version is injected from the "Resolve Package
+            # Version" step, which already turned `latest` into a real number
+            # (and which runs on every ref, not just tags).
+            RAW_VERSION="${{ steps.version.outputs.version }}"
+            if ! printf '%s' "$RAW_VERSION" | grep -Eq '^[0-9][0-9A-Za-z.+~-]*$'; then
+              echo "Error: invalid package version '${RAW_VERSION}'."
+              exit 1
             fi
             RPM_VERSION="${RAW_VERSION%%-*}"
             RPM_RELEASE="${RAW_VERSION#*-}"
@@ -446,6 +496,15 @@ jobs:
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v4
+
+      - name: Resolve Package Version
+        id: version
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="$(bash tool/resolve_package_version.sh)"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Install Repository Tools
         run: |
@@ -582,13 +641,48 @@ jobs:
         with:
           path: public/
 
+      - name: Resolve Release Target
+        id: release
+        shell: bash
+        run: |
+          # Three cases:
+          #   tag v1.2.3   -> that release, as-is
+          #   tag latest   -> the resolved version's release (v1.1.3); the
+          #                   packages and the release name both use it, so a
+          #                   `latest` rebuild lands next to the original tag
+          #   anything else -> the rolling development pre-release
+          VERSION="${{ steps.version.outputs.version }}"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            if [ "${GITHUB_REF_NAME}" = "latest" ]; then
+              TAG="v${VERSION}"
+              NAME="v${VERSION}"
+            else
+              TAG="${GITHUB_REF_NAME}"
+              NAME="${GITHUB_REF_NAME}"
+            fi
+            # Any tag is a real release. Do NOT treat a suffix as a semver
+            # pre-release: in `v1.0.0-1` the `-1` is a packaging revision, and
+            # the tag predates this workflow, so flipping it would misfile an
+            # already-published stable release.
+            PRERELEASE="false"
+          else
+            # Manual dispatch / branch build: the rolling development release.
+            TAG="v0.0.0-dev"
+            NAME="Development Build (v0.0.0-dev)"
+            PRERELEASE="true"
+          fi
+          echo "tag_name=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "Release: ${NAME} (tag ${TAG}, prerelease=${PRERELEASE})"
+
       - name: Upload Assets to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0-dev' }}
-          name: ${{ github.ref_type == 'tag' && github.ref_name || 'Development Build (v0.0.0-dev)' }}
+          tag_name: ${{ steps.release.outputs.tag_name }}
+          name: ${{ steps.release.outputs.name }}
           draft: false
-          prerelease: ${{ github.ref_type != 'tag' }}
+          prerelease: ${{ steps.release.outputs.prerelease == 'true' }}
           files: |
             artifacts/deb-package-*/*.deb
             public/arch/x86_64/*.pkg.tar.zst

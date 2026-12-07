@@ -1,0 +1,264 @@
+{
+  "environment": {
+    "MeasuredAt": "2026-12-07 10:48:29 +07:00",
+    "Os": "Microsoft Windows 11 Pro 10.0.26300 build 26300",
+    "Cpu": "13th Gen Intel(R) Core(TM) i7-13620H",
+    "CoresThreads": "10C / 16T",
+    "RamGb": 15.7,
+    "Disk": "WD PC SN5000S SDEPMSJ-512G-1101 (SSD)",
+    "Gpu": "Intel(R) UHD Graphics",
+    "Display": "1920x1200",
+    "PowerPlan": "Balanced",
+    "Elevated": false,
+    "RunsPerApp": 9,
+    "IdleSeconds": 12,
+    "LaunchType": "warm (OS file cache retained; standby list not dropped)",
+    "Interleaved": true
+  },
+  "install": [
+    {
+      "App": "Rusa",
+      "Exe": "C:\\Users\\Zamahsyari\\AppData\\Local\\Programs\\Rusa\\rusa.exe",
+      "FileVersion": "1.1.3+8",
+      "ExeMb": 0.07,
+      "InstallDirMb": 31.48,
+      "InstallFiles": 28
+    },
+    {
+      "App": "MongoDB Compass",
+      "Exe": "C:\\Users\\Zamahsyari\\AppData\\Local\\MongoDBCompass\\MongoDBCompass.exe",
+      "FileVersion": "1.53.3",
+      "ExeMb": 0.64,
+      "InstallDirMb": 506.78,
+      "InstallFiles": 355
+    }
+  ],
+  "summary": [
+    {
+      "App": "Rusa",
+      "Runs": 9,
+      "LaunchMeanMs": 1004.78,
+      "LaunchMedianMs": 1189.0,
+      "LaunchMinMs": 610.0,
+      "LaunchMaxMs": 1282.0,
+      "LaunchSdMs": 277.08,
+      "WorkingSetMb": 214.03,
+      "WorkingSetSdMb": 2.54,
+      "PrivateMb": 235.71,
+      "ProcessCount": 1.0
+    },
+    {
+      "App": "MongoDB Compass",
+      "Runs": 9,
+      "LaunchMeanMs": 3945.22,
+      "LaunchMedianMs": 3849.0,
+      "LaunchMinMs": 3757.0,
+      "LaunchMaxMs": 4695.0,
+      "LaunchSdMs": 292.45,
+      "WorkingSetMb": 820.35,
+      "WorkingSetSdMb": 4.49,
+      "PrivateMb": 623.61,
+      "ProcessCount": 7.0
+    }
+  ],
+  "runs": [
+    {
+      "App": "Rusa",
+      "Run": 1,
+      "LaunchMs": 1268,
+      "ProcCount": 1,
+      "WorkingSetMb": 213.83,
+      "PrivateMb": 236.49,
+      "FreeRamMb": 2398.8,
+      "CpuLoadPct": 7.0,
+      "Note": ""
+    },
+    {
+      "App": "MongoDB Compass",
+      "Run": 1,
+      "LaunchMs": 3969,
+      "ProcCount": 7,
+      "WorkingSetMb": 826.04,
+      "PrivateMb": 628.72,
+      "FreeRamMb": 2151.1,
+      "CpuLoadPct": 8.0,
+      "Note": ""
+    },
+    {
+      "App": "Rusa",
+      "Run": 2,
+      "LaunchMs": 1208,
+      "ProcCount": 1,
+      "WorkingSetMb": 213.57,
+      "PrivateMb": 245.0,
+      "FreeRamMb": 2479.4,
+      "CpuLoadPct": 13.0,
+      "Note": ""
+    },
+    {
+      "App": "MongoDB Compass",
+      "Run": 2,
+      "LaunchMs": 3849,
+      "ProcCount": 7,
+      "WorkingSetMb": 818.19,
+      "PrivateMb": 620.87,
+      "FreeRamMb": 2076.6,
+      "CpuLoadPct": 9.0,
+      "Note": ""
+    },
+    {
+      "App": "Rusa",
+      "Run": 3,
+      "LaunchMs": 701,
+      "ProcCount": 1,
+      "WorkingSetMb": 211.89,
+      "PrivateMb": 227.34,
+      "FreeRamMb": 2354.0,
+      "CpuLoadPct": 22.0,
+      "Note": ""
+    },
+    {
+      "App": "MongoDB Compass",
+      "Run": 3,
+      "LaunchMs": 3952,
+      "ProcCount": 7,
+      "WorkingSetMb": 822.44,
+      "PrivateMb": 624.38,
+      "FreeRamMb": 2283.6,
+      "CpuLoadPct": 10.0,
+      "Note": ""
+    },
+    {
+      "App": "Rusa",
+      "Run": 4,
+      "LaunchMs": 1282,
+      "ProcCount": 1,
+      "WorkingSetMb": 218.06,
+      "PrivateMb": 245.05,
+      "FreeRamMb": 2671.0,
+      "CpuLoadPct": 10.0,
+      "Note": ""
+    },
+    {
+      "App": "MongoDB Compass",
+      "Run": 4,
+      "LaunchMs": 3923,
+      "ProcCount": 7,
+      "WorkingSetMb": 815.66,
+      "PrivateMb": 617.03,
+      "FreeRamMb": 2357.5,
+      "CpuLoadPct": 0.0,
+      "Note": ""
+    },
+    {
+      "App": "Rusa",
+      "Run": 5,
+      "LaunchMs": 610,
+      "ProcCount": 1,
+      "WorkingSetMb": 212.67,
+      "PrivateMb": 227.93,
+      "FreeRamMb": 2495.9,
+      "CpuLoadPct": 12.0,
+      "Note": ""
+    },
+    {
+      "App": "MongoDB Compass",
+      "Run": 5,
+      "LaunchMs": 3759,
+      "ProcCount": 7,
+      "WorkingSetMb": 825.65,
+      "PrivateMb": 629.73,
+      "FreeRamMb": 2413.5,
+      "CpuLoadPct": 7.0,
+      "Note": ""
+    },
+    {
+      "App": "Rusa",
+      "Run": 6,
+      "LaunchMs": 758,
+      "ProcCount": 1,
+      "WorkingSetMb": 211.64,
+      "PrivateMb": 227.07,
+      "FreeRamMb": 2758.9,
+      "CpuLoadPct": 8.0,
+      "Note": ""
+    },
+    {
+      "App": "MongoDB Compass",
+      "Run": 6,
+      "LaunchMs": 4695,
+      "ProcCount": 7,
+      "WorkingSetMb": 823.07,
+      "PrivateMb": 629.3,
+      "FreeRamMb": 2553.4,
+      "CpuLoadPct": 8.0,
+      "Note": ""
+    },
+    {
+      "App": "Rusa",
+      "Run": 7,
+      "LaunchMs": 809,
+      "ProcCount": 1,
+      "WorkingSetMb": 211.68,
+      "PrivateMb": 227.02,
+      "FreeRamMb": 2786.3,
+      "CpuLoadPct": 9.0,
+      "Note": ""
+    },
+    {
+      "App": "MongoDB Compass",
+      "Run": 7,
+      "LaunchMs": 3813,
+      "ProcCount": 7,
+      "WorkingSetMb": 822.09,
+      "PrivateMb": 624.5,
+      "FreeRamMb": 2528.8,
+      "CpuLoadPct": 14.0,
+      "Note": ""
+    },
+    {
+      "App": "Rusa",
+      "Run": 8,
+      "LaunchMs": 1189,
+      "ProcCount": 1,
+      "WorkingSetMb": 218.16,
+      "PrivateMb": 243.59,
+      "FreeRamMb": 2850.5,
+      "CpuLoadPct": 16.0,
+      "Note": ""
+    },
+    {
+      "App": "MongoDB Compass",
+      "Run": 8,
+      "LaunchMs": 3757,
+      "ProcCount": 7,
+      "WorkingSetMb": 816.05,
+      "PrivateMb": 620.04,
+      "FreeRamMb": 2554.6,
+      "CpuLoadPct": 10.0,
+      "Note": ""
+    },
+    {
+      "App": "Rusa",
+      "Run": 9,
+      "LaunchMs": 1218,
+      "ProcCount": 1,
+      "WorkingSetMb": 214.74,
+      "PrivateMb": 241.93,
+      "FreeRamMb": 2867.9,
+      "CpuLoadPct": 11.0,
+      "Note": ""
+    },
+    {
+      "App": "MongoDB Compass",
+      "Run": 9,
+      "LaunchMs": 3790,
+      "ProcCount": 7,
+      "WorkingSetMb": 813.93,
+      "PrivateMb": 617.95,
+      "FreeRamMb": 2253.7,
+      "CpuLoadPct": 2.0,
+      "Note": ""
+    }
+  ]
+}
