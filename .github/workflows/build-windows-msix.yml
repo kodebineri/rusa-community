@@ -297,24 +297,43 @@ jobs:
         id: release
         shell: bash
         run: |
-          # A `latest` push is released under the resolved version (v1.1.3);
-          # a `v*` tag uses its own name; anything else is the dev pre-release.
+          # A versioned tag publishes to its own release; the moving `latest`
+          # tag publishes to the release tagged `latest` with `_latest_`
+          # filenames (see build-linux-packages.yml); anything else is the dev
+          # pre-release.
           VERSION="${{ steps.version.outputs.version }}"
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             if [ "${GITHUB_REF_NAME}" = "latest" ]; then
-              TAG="v${VERSION}"
+              TAG="latest"
+              NAME="Latest Build (v${VERSION})"
+              RENAME="true"
             else
               TAG="${GITHUB_REF_NAME}"
+              NAME="${GITHUB_REF_NAME}"
+              RENAME="false"
             fi
             PRERELEASE="false"
           else
             TAG="v0.0.0-dev"
+            NAME="Development Build (v0.0.0-dev)"
+            RENAME="false"
             PRERELEASE="true"
           fi
           echo "tag_name=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "name=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
           echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
-          echo "Release: ${TAG} (prerelease=${PRERELEASE})"
+          echo "rename=${RENAME}" >> "$GITHUB_OUTPUT"
+          echo "Release: ${NAME} (tag ${TAG}, prerelease=${PRERELEASE}, rename=${RENAME})"
+
+      - name: Stage Latest-Named Assets
+        if: steps.release.outputs.rename == 'true'
+        shell: bash
+        run: |
+          bash tool/stage_latest_assets.sh \
+            "${{ steps.version.outputs.version }}" \
+            dist-latest \
+            dist/rusa-community_*_windows_*.msix
+          cp -f public.key dist-latest/KEY.gpg
 
       - name: Upload MSIX to GitHub Release
         uses: softprops/action-gh-release@v2
@@ -328,6 +347,7 @@ jobs:
           # build-windows.yml.
           files: |
             dist/rusa-community_*_windows_*.msix
+            dist-latest/*
           fail_on_unmatched_files: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

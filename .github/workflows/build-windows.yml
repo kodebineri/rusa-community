@@ -276,24 +276,49 @@ jobs:
         id: release
         shell: bash
         run: |
-          # A `latest` push is released under the resolved version (v1.1.3);
-          # a `v*` tag uses its own name; anything else is the dev pre-release.
+          # A versioned tag publishes to its own release; the moving `latest`
+          # tag publishes to the release tagged `latest` with `_latest_`
+          # filenames (see build-linux-packages.yml); anything else is the dev
+          # pre-release.
           VERSION="${{ steps.version.outputs.version }}"
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             if [ "${GITHUB_REF_NAME}" = "latest" ]; then
-              TAG="v${VERSION}"
+              TAG="latest"
+              NAME="Latest Build (v${VERSION})"
+              RENAME="true"
             else
               TAG="${GITHUB_REF_NAME}"
+              NAME="${GITHUB_REF_NAME}"
+              RENAME="false"
             fi
             PRERELEASE="false"
           else
             TAG="v0.0.0-dev"
+            NAME="Development Build (v0.0.0-dev)"
+            RENAME="false"
             PRERELEASE="true"
           fi
           echo "tag_name=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "name=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
           echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
-          echo "Release: ${TAG} (prerelease=${PRERELEASE})"
+          echo "rename=${RENAME}" >> "$GITHUB_OUTPUT"
+          echo "Release: ${NAME} (tag ${TAG}, prerelease=${PRERELEASE}, rename=${RENAME})"
+
+      # Same bytes, `latest`-named files, published to the separate `latest`
+      # release so the versioned release keeps its own asset names.
+      - name: Stage Latest-Named Assets
+        if: steps.release.outputs.rename == 'true'
+        shell: bash
+        run: |
+          # The signing key is the same on every build; including it keeps the
+          # `latest` release self-contained even when only Windows runs. The
+          # repo file is `public.key`, but releases publish it as `KEY.gpg`.
+          bash tool/stage_latest_assets.sh \
+            "${{ steps.version.outputs.version }}" \
+            dist-latest \
+            dist/rusa-community_*_windows_*.zip \
+            dist/rusa-community_*_windows_*_setup.exe
+          cp -f public.key dist-latest/KEY.gpg
 
       - name: Upload Windows Artifacts to GitHub Release
         uses: softprops/action-gh-release@v2
@@ -310,6 +335,7 @@ jobs:
           files: |
             dist/rusa-community_*_windows_*.zip
             dist/rusa-community_*_windows_*_setup.exe
+            dist-latest/*
           fail_on_unmatched_files: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
