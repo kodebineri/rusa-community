@@ -302,6 +302,14 @@ jobs:
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
           echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
           echo "rename=${RENAME}" >> "$GITHUB_OUTPUT"
+          # `false` for `latest` so it never takes GitHub's "Latest" badge from
+          # the versioned release; `legacy` lets GitHub decide for versioned
+          # tags (a re-run of an old tag must not claim the badge either).
+          if [ "${TAG}" = "latest" ]; then
+            echo "make_latest=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "make_latest=legacy" >> "$GITHUB_OUTPUT"
+          fi
           echo "Release: ${NAME} (tag ${TAG}, prerelease=${PRERELEASE}, rename=${RENAME})"
 
       # Same bytes, `latest`-named files, published to the separate `latest`
@@ -321,12 +329,15 @@ jobs:
           cp -f public.key dist-latest/KEY.gpg
 
       - name: Upload Windows Artifacts to GitHub Release
+        if: steps.release.outputs.rename != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release.outputs.tag_name }}
           name: ${{ steps.release.outputs.name }}
           draft: false
           prerelease: ${{ steps.release.outputs.prerelease == 'true' }}
+          # `legacy` keeps each versioned tag's behaviour; `latest` opts out.
+          make_latest: ${{ steps.release.outputs.make_latest }}
           # Both the portable zip and the NSIS installer, for every architecture
           # that built successfully. Overlapping globs still upload each file
           # once. `fail_on_unmatched_files` stays false so a missing Arm64 leg
@@ -335,7 +346,21 @@ jobs:
           files: |
             dist/rusa-community_*_windows_*.zip
             dist/rusa-community_*_windows_*_setup.exe
-            dist-latest/*
           fail_on_unmatched_files: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload Latest-Named Assets to GitHub Release
+        if: steps.release.outputs.rename == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release.outputs.tag_name }}
+          name: ${{ steps.release.outputs.name }}
+          draft: false
+          prerelease: ${{ steps.release.outputs.prerelease == 'true' }}
+          make_latest: ${{ steps.release.outputs.make_latest }}
+          files: |
+            dist-latest/*
+          fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -323,6 +323,14 @@ jobs:
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
           echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
           echo "rename=${RENAME}" >> "$GITHUB_OUTPUT"
+          # `false` for `latest` so it never takes GitHub's "Latest" badge from
+          # the versioned release; `legacy` lets GitHub decide for versioned
+          # tags (a re-run of an old tag must not claim the badge either).
+          if [ "${TAG}" = "latest" ]; then
+            echo "make_latest=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "make_latest=legacy" >> "$GITHUB_OUTPUT"
+          fi
           echo "Release: ${NAME} (tag ${TAG}, prerelease=${PRERELEASE}, rename=${RENAME})"
 
       - name: Stage Latest-Named Assets
@@ -336,18 +344,35 @@ jobs:
           cp -f public.key dist-latest/KEY.gpg
 
       - name: Upload MSIX to GitHub Release
+        if: steps.release.outputs.rename != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release.outputs.tag_name }}
           name: ${{ steps.release.outputs.name }}
           draft: false
           prerelease: ${{ steps.release.outputs.prerelease == 'true' }}
+          # `legacy` keeps each versioned tag's behaviour; `latest` opts out.
+          make_latest: ${{ steps.release.outputs.make_latest }}
           # The MSIX is a Store submission artifact; it is published alongside
           # (not instead of) the portable zip and NSIS installer from
           # build-windows.yml.
           files: |
             dist/rusa-community_*_windows_*.msix
-            dist-latest/*
           fail_on_unmatched_files: false
+
+      - name: Upload Latest-Named Assets to GitHub Release
+        if: steps.release.outputs.rename == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release.outputs.tag_name }}
+          name: ${{ steps.release.outputs.name }}
+          draft: false
+          prerelease: ${{ steps.release.outputs.prerelease == 'true' }}
+          make_latest: ${{ steps.release.outputs.make_latest }}
+          files: |
+            dist-latest/*
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

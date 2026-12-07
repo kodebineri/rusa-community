@@ -160,8 +160,10 @@ _Verified 2026-12-05 (Flutter 3.50.1 / Dart 3.14.0): tests 207/207;
   publishes one GitHub Pages site with `apt/`, `arch/` and `rpm/` subdirectories plus one
   GitHub release. **No CI runs analyze or tests.** The workflow also listens for the moving
   `latest` tag: that ref is not a version, so every job resolves the package version with
-  `tool/resolve_package_version.sh` (the version of the release GitHub marks as latest,
-  falling back to `pubspec.yaml`, warning if the tree's pubspec disagrees). A `latest` push
+  `tool/resolve_package_version.sh` (the newest **versioned** release tag, falling back to
+  `pubspec.yaml`, warning if the tree's pubspec disagrees). It must not use
+  `/releases/latest`: the `latest` release built here becomes GitHub's "latest release", so
+  that endpoint answers `latest` — a ref name, not a version — and the build dies. A `latest` push
   publishes to a **separate release tagged `latest`** ("Latest Build (v1.1.3)") whose assets
   are the same bytes as the versioned release but renamed `_latest_` via
   `tool/stage_latest_assets.sh` — `rusa-community_latest_amd64.deb`, not
