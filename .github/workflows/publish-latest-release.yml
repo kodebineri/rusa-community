@@ -1,0 +1,79 @@
+name: Publish Latest Release
+
+# The `latest` release is a *copy* of the newest versioned release, renamed:
+#
+#   rusa-community_1.1.3_amd64.deb  ->  rusa-community_latest_amd64.deb
+#
+# Nothing is compiled here. That keeps `latest` byte-identical to a release
+# that was actually tested, and it means pushing the moving `latest` tag can
+# never publish unreleased code from `main`.
+#
+# Triggers:
+#   * automatically after a versioned release finishes publishing (so `latest`
+#     follows every release without a second push);
+#   * manually, to re-sync `latest` from the current newest release;
+#   * on a push of the `latest` tag, so pushing it does the same thing.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'latest'
+  workflow_run:
+    workflows:
+      - 'Build, Publish Linux Repos and GitHub Release'
+      - 'Build Windows Release'
+      - 'Build Windows MSIX (Microsoft Store)'
+      - 'Build macOS DMGs'
+    types:
+      - completed
+
+permissions:
+  contents: write
+  actions: read
+
+# Never let two syncs race for the same `latest` release.
+concurrency:
+  group: "publish-latest"
+  cancel-in-progress: false
+
+jobs:
+  publish-latest:
+    name: Copy newest release to `latest`
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      # A `workflow_run` fires once per build workflow and also fires when one
+      # fails. Skip anything that is not a successful run, and skip the
+      # prerequisite workflows of a versioned release that is still building,
+      # otherwise `latest` would be rebuilt several times per release.
+      - name: Check Trigger
+        id: guard
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          if [ "${EVENT}" = "workflow_run" ] && [ "${CONCLUSION}" != "success" ]; then
+            echo "Upstream workflow concluded '${CONCLUSION}', not syncing."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "go=true" >> "$GITHUB_OUTPUT"
+
+      - name: Preview Asset Renames
+        if: steps.guard.outputs.go == 'true'
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tool/publish_latest_release.py --dry-run
+
+      - name: Publish Latest Release
+        if: steps.guard.outputs.go == 'true'
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tool/publish_latest_release.py

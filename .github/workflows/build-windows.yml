@@ -3,11 +3,10 @@ name: Build Windows Release
 on:
   push:
     tags:
-      # `v1.2.3` names the release. `latest` is a moving tag, so it is packaged
-      # under the version of GitHub's latest release
-      # (tool/resolve_package_version.sh).
+      # Versioned releases only. The `latest` release is not built: it is
+      # assembled from the newest versioned release by
+      # .github/workflows/publish-latest-release.yml.
       - 'v*'
-      - 'latest'
   workflow_dispatch:
 
 permissions:
@@ -276,68 +275,31 @@ jobs:
         id: release
         shell: bash
         run: |
-          # A versioned tag publishes to its own release; the moving `latest`
-          # tag publishes to the release tagged `latest` with `_latest_`
-          # filenames (see build-linux-packages.yml); anything else is the dev
-          # pre-release.
-          VERSION="${{ steps.version.outputs.version }}"
+          # Versioned tags publish to their own release; anything else is the
+          # dev pre-release. The `latest` release is not built here: it is
+          # assembled by .github/workflows/publish-latest-release.yml from the
+          # newest versioned release's already-built assets.
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            if [ "${GITHUB_REF_NAME}" = "latest" ]; then
-              TAG="latest"
-              NAME="Latest Build (v${VERSION})"
-              RENAME="true"
-            else
-              TAG="${GITHUB_REF_NAME}"
-              NAME="${GITHUB_REF_NAME}"
-              RENAME="false"
-            fi
+            TAG="${GITHUB_REF_NAME}"
+            NAME="${GITHUB_REF_NAME}"
             PRERELEASE="false"
           else
             TAG="v0.0.0-dev"
             NAME="Development Build (v0.0.0-dev)"
-            RENAME="false"
             PRERELEASE="true"
           fi
           echo "tag_name=${TAG}" >> "$GITHUB_OUTPUT"
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
           echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
-          echo "rename=${RENAME}" >> "$GITHUB_OUTPUT"
-          # `false` for `latest` so it never takes GitHub's "Latest" badge from
-          # the versioned release; `legacy` lets GitHub decide for versioned
-          # tags (a re-run of an old tag must not claim the badge either).
-          if [ "${TAG}" = "latest" ]; then
-            echo "make_latest=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "make_latest=legacy" >> "$GITHUB_OUTPUT"
-          fi
-          echo "Release: ${NAME} (tag ${TAG}, prerelease=${PRERELEASE}, rename=${RENAME})"
-
-      # Same bytes, `latest`-named files, published to the separate `latest`
-      # release so the versioned release keeps its own asset names.
-      - name: Stage Latest-Named Assets
-        if: steps.release.outputs.rename == 'true'
-        shell: bash
-        run: |
-          # The signing key is the same on every build; including it keeps the
-          # `latest` release self-contained even when only Windows runs. The
-          # repo file is `public.key`, but releases publish it as `KEY.gpg`.
-          bash tool/stage_latest_assets.sh \
-            "${{ steps.version.outputs.version }}" \
-            dist-latest \
-            dist/rusa-community_*_windows_*.zip \
-            dist/rusa-community_*_windows_*_setup.exe
-          cp -f public.key dist-latest/KEY.gpg
+          echo "Release: ${NAME} (tag ${TAG}, prerelease=${PRERELEASE})"
 
       - name: Upload Windows Artifacts to GitHub Release
-        if: steps.release.outputs.rename != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release.outputs.tag_name }}
           name: ${{ steps.release.outputs.name }}
           draft: false
           prerelease: ${{ steps.release.outputs.prerelease == 'true' }}
-          # `legacy` keeps each versioned tag's behaviour; `latest` opts out.
-          make_latest: ${{ steps.release.outputs.make_latest }}
           # Both the portable zip and the NSIS installer, for every architecture
           # that built successfully. Overlapping globs still upload each file
           # once. `fail_on_unmatched_files` stays false so a missing Arm64 leg
@@ -350,17 +312,3 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Upload Latest-Named Assets to GitHub Release
-        if: steps.release.outputs.rename == 'true'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.release.outputs.tag_name }}
-          name: ${{ steps.release.outputs.name }}
-          draft: false
-          prerelease: ${{ steps.release.outputs.prerelease == 'true' }}
-          make_latest: ${{ steps.release.outputs.make_latest }}
-          files: |
-            dist-latest/*
-          fail_on_unmatched_files: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

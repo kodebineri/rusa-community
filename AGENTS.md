@@ -158,21 +158,19 @@ _Verified 2026-12-05 (Flutter 3.50.1 / Dart 3.14.0): tests 207/207;
 - **Releases:** pushing a `v*` tag triggers `.github/workflows/build-linux-packages.yml`.
   It builds Debian, Arch and Fedora packages for amd64/arm64 (native arm runners), then
   publishes one GitHub Pages site with `apt/`, `arch/` and `rpm/` subdirectories plus one
-  GitHub release. **No CI runs analyze or tests.** The workflow also listens for the moving
-  `latest` tag: that ref is not a version, so every job resolves the package version with
-  `tool/resolve_package_version.sh` (the newest **versioned** release tag, falling back to
-  `pubspec.yaml`, warning if the tree's pubspec disagrees). It must not use
-  `/releases/latest`: the `latest` release built here becomes GitHub's "latest release", so
-  that endpoint answers `latest` — a ref name, not a version — and the build dies. A `latest` push
-  publishes to a **separate release tagged `latest`** ("Latest Build (v1.1.3)") whose assets
-  are the same bytes as the versioned release but renamed `_latest_` via
-  `tool/stage_latest_assets.sh` — `rusa-community_latest_amd64.deb`, not
-  `rusa-community_1.1.3_amd64.deb`. The versioned release keeps its own names, its assets and
-  GitHub's "Latest" badge; same-named assets on the `latest` release are replaced each run.
-  A manual dispatch / branch run still produces the `v0.0.0-dev` prerelease. The same scripts
-  feed the Windows, MSIX and macOS workflows (their `latest` pushes need the same treatment
-  or only Linux would build). Never let a ref name reach `dpkg-deb`/`rpmbuild`/pacman
-  directly — all three reject a version not starting with a digit. Windows is one workflow,
+  GitHub release. **No CI runs analyze or tests.** Build workflows fire on `v*` tags only —
+  never on `latest`, so **no `latest` artifact is compiled from `main`**. The `latest` release
+  is assembled by `.github/workflows/publish-latest-release.yml` →
+  `tool/publish_latest_release.py`, which finds the newest non-prerelease versioned release
+  (skipping the `latest` release and `v0.0.0-dev`), downloads its assets, and republishes them
+  under `_latest_` names: `rusa-community_1.1.3_amd64.deb` → `rusa-community_latest_amd64.deb`.
+  Bytes are untouched, so package metadata and detached `.sig` files stay valid. The release is
+  recreated each sync (`make_latest: false`) so it never accumulates stale assets and never
+  takes GitHub's "Latest" badge from the versioned release. It runs after any build workflow
+  completes, on a `latest` tag push, and on manual dispatch. A manual dispatch of a **build**
+  workflow still produces the `v0.0.0-dev` prerelease. Never let a ref name reach
+  `dpkg-deb`/`rpmbuild`/pacman directly — all three reject a version not starting with a
+  digit. Windows is one workflow,
   `.github/workflows/build-windows.yml`, with an x64 + Arm64 matrix: the Arm64 leg runs on
   the native `windows-11-arm` runner (public repos only) and clones the SDK from git
   because Flutter ships no Windows Arm64 SDK archive yet; each leg asserts the built
